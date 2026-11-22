@@ -340,3 +340,75 @@
     margin-top: 0;
   }
 }
+
+/* Review and correct: the corrections line, the prompt, and the controls for what was tapped */
+.note[data-tone="corrected"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--ink-2);
+}
+
+.reviewActions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.reviewPrompt {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-2);
+  background: var(--tape-tint);
+  color: var(--tape-ink);
+  font-size: var(--font-size-min);
+  font-weight: 600;
+}
+
+.reviewRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.reviewStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reviewStep strong {
+  min-width: 3.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.reviewPick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.reviewKinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reviewSpots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

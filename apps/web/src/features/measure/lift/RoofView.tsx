@@ -16,6 +16,7 @@ import { spreadLabels, type ScreenPoint } from './labelSpread.ts';
 import { cardNumbers, MeasureCard } from './MeasureCard.tsx';
 import { hiddenEdges, lidarFaces, setEdgeCue, setLidarFaces } from './edgeCue.ts';
 import { BuildingPopover, type PopoverAt } from './BuildingPopover.tsx';
+import { pickAt, reviewData, setReviewLayers, useReview, type ReviewSession } from './review.ts';
 import { facetAt, facetName, LINE_COLORS, lineKinds, setRoofLayers, type RoofModel } from './roofModel.ts';
 import styles from './RoofView.module.css';
 import { ScanBar } from './ScanBar.tsx';
@@ -146,11 +147,17 @@ function crowded(instance: MapLibreMap, points: readonly [number, number][]): bo
  * follows the sections left out. A press toggles the section (not while the roof is locked). When the labels would
  * cover each other (a small roof, or zoomed out), each shows only its letter; the rest stays in its name and tooltip.
  */
-function useFacetLabels(instance: MapLibreMap | null, model: RoofModel | null, visible: boolean, quote: QuoteSession | null, locked: boolean) {
+function useFacetLabels(instance: MapLibreMap | null, model: RoofModel | null, visible: boolean, quote: QuoteSession | null, locked: boolean, review: ReviewSession | null = null) {
   const elements = useRef(new Map<string, HTMLButtonElement>());
   const toggle = useRef<((id: string) => void) | null>(null);
   useEffect(() => {
-    toggle.current = quote?.toggleFacet ?? null;
+    // In Review a section's label picks the section to correct; otherwise it puts it in or out of the quote
+    toggle.current = review?.active
+      ? (id: string) => {
+          const index = model?.facets.findIndex((f) => f.id === id) ?? -1;
+          if (index >= 0) review.pick({ kind: 'face', index });
+        }
+      : (quote?.toggleFacet ?? null);
   });
   const facets = model?.facets ?? null;
   useEffect(() => {
@@ -185,7 +192,7 @@ function useFacetLabels(instance: MapLibreMap | null, model: RoofModel | null, v
     };
   }, [instance, facets, visible]);
   const excludedKey = (model?.excluded ?? []).join(' ');
-  const canToggle = quote !== null && !locked && (facets?.length ?? 0) > 1;
+  const canToggle = (quote !== null && !locked && (facets?.length ?? 0) > 1) || review?.active === true;
   useEffect(() => {
     const out = new Set(excludedKey === '' ? [] : excludedKey.split(' '));
     for (const [id, el] of elements.current) setFacetState(el, out.has(id), !canToggle);
@@ -236,7 +243,7 @@ function opensPopover(b: BuildingRow): boolean {
  */
 function useRoofPointer(
   instance: MapLibreMap | null,
-  o: { active: boolean; model: RoofModel | null; quote: QuoteSession | null; locked: boolean; popover: PopoverAt | null; setPopover: (next: PopoverAt | null) => void },
+  o: { active: boolean; model: RoofModel | null; quote: QuoteSession | null; locked: boolean; popover: PopoverAt | null; setPopover: (next: PopoverAt | null) => void; review?: ReviewSession | null; roof3d?: MeasurementView['roof3d'] },
 ) {
   const latest = useRef(o);
   const cursorSet = useRef(false);
@@ -269,6 +276,12 @@ function useRoofPointer(
       const target = e?.originalEvent?.target;
       const c = canvas();
       if (target != null && c !== null && target !== c) return;
+      // Review: a tap picks the line under the finger, else the section
+      if (s.review?.active) {
+        const project = loose.project ? (p: [number, number]) => loose.project!(p) : null;
+        s.review.pick(pickAt(s.roof3d ?? null, at, project));
+        return;
+      }
       const b = buildingAt(s.quote.buildings, at);
       if (s.popover !== null) {
         const other = usable(b, s) && b.footprintId !== s.popover.building?.footprintId;
@@ -292,6 +305,10 @@ function useRoofPointer(
       if (!s.active || s.quote === null || at === null) {
         if (cursorSet.current) setCursor(false);
         if (s.quote?.hovered != null) s.quote.setHovered(null);
+        return;
+      }
+      if (s.review?.active) {
+        setCursor(s.roof3d != null && pickAt(s.roof3d, at, loose.project ? (p: [number, number]) => loose.project!(p) : null) !== null);
         return;
       }
       const b = buildingAt(s.quote.buildings, at);
@@ -474,13 +491,27 @@ function Stage({ m, slots, roof, scan, captured }: { m: MeasurementView; slots: 
   const shown = popover === null || !active ? null : { ...popover, building: popover.building === null ? null : (quote?.buildings.find((b) => b.footprintId === popover.building?.footprintId) ?? popover.building) };
   // Outlined: the building under the pointer (or its row), else the one the popover is about
   useLayerVisibility(map, m, model, roofDrawn, done, editing, drawMode, quote?.hovered ?? shown?.building?.footprintId ?? null);
-  useFacetLabels(map, model, roofDrawn && !editing, quote, locked);
+  const review = useReview(m, locked);
+  useFacetLabels(map, model, roofDrawn && !editing, quote, locked, review);
+  // Review's marks: sections left out as not roof, what a person changed, and (reviewing) where to look and the pick
+  const reviewMarks = useMemo(
+    () => reviewData(m.roof3d ?? null, review),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [m.roof3d, review.active, review.picked, review.spots, review.editedLines, review.editedFaces, review.removed],
+  );
+  useEffect(() => setReviewLayers(map, reviewMarks, roofDrawn && !drawMode && !editing), [map, reviewMarks, roofDrawn, drawMode, editing]);
+  // Review and Adjust do not both stay open: opening one closes the other
+  const setEditing = slots.setEditing;
+  useEffect(() => {
+    if (review.active && editing) setEditing(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [review.active]);
   // Outline edges the height map cannot verify, dashed (while the outline is the 3D roof's own)
   const hidden = useMemo(() => hiddenEdges(m.roof3d, ring), [m.roof3d, ring]);
   useEffect(() => setEdgeCue(map, hidden, roofDrawn && !drawMode), [map, hidden, roofDrawn, drawMode]);
   const lidarShaded = useMemo(() => lidarFaces(m.roof3d, ring), [m.roof3d, ring]);
   useEffect(() => setLidarFaces(map, lidarShaded, roofDrawn && !drawMode), [map, lidarShaded, roofDrawn, drawMode]);
-  useRoofPointer(map, { active, model, quote, locked, popover, setPopover });
+  useRoofPointer(map, { active, model, quote, locked, popover, setPopover, review, roof3d: m.roof3d });
   const estimate = slots.estimate ?? m.estimate;
   const numbers = cardNumbers(m, estimate, model, slots.wastePct);
 
@@ -514,6 +545,7 @@ function Stage({ m, slots, roof, scan, captured }: { m: MeasurementView; slots: 
               panels={slots.panels}
               model={model}
               quote={quote}
+              review={review}
             />
           )}
         </div>

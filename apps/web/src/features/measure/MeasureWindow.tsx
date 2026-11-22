@@ -176,6 +176,13 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
   const [problem, setProblem] = useState<OutlineProblem | null>(null);
   const [drawMode, setDrawMode] = useState<boolean>(m.drawMode || !m.outline?.[0]?.length);
   const [pitch, setPitch] = useState(m.estimate.pitchX12);
+  // While the faces keep their own pitches (a 3D roof), the pitch follows the measurement: a pitch corrected in Review
+  // changes the roof's main pitch, and the roof is worked out with the faces' own pitches again
+  const [measuredPitch, setMeasuredPitch] = useState(m.estimate.pitchX12);
+  if (m.pitchSource === 'solar-3d' && m.estimate.pitchX12 !== measuredPitch) {
+    setMeasuredPitch(m.estimate.pitchX12);
+    setPitch(m.estimate.pitchX12);
+  }
   const [overhangText, setOverhangText] = useState(String(m.overhangFt));
   const [overhang, setOverhang] = useState(m.overhangFt);
   const [included, setIncluded] = useState<Record<string, boolean>>(() =>

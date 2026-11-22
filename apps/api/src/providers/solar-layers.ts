@@ -1,6 +1,7 @@
 import type { LngLat } from '@roofline/shared';
 import type { RoofRaster } from '@roofline/shared/roof-reconstruct';
 import type { Config } from '../config.ts';
+import { coversReviewHouse, reviewHouseLayers } from './fakes/review-house.ts';
 import { FakeSolarLayers } from './fakes/solar-layers.ts';
 import { googleSolarLayersFor } from './google-solar-layers.ts';
 
@@ -69,7 +70,13 @@ export class UnconfiguredSolarLayers implements SolarLayersApi {
  * GOOGLE_SOLAR_DATA_LAYERS=off turns the real one off (the estimator then guesses the roof from its outline).
  */
 export function createSolarLayersApi(config: Config): SolarLayersApi {
-  if (config.DEMO_MODE) return googleSolarLayersFor(config) ?? new FakeSolarLayers();
-  if (config.FAKE_PROVIDERS) return new FakeSolarLayers();
+  if (config.DEMO_MODE) return googleSolarLayersFor(config) ?? withReviewHouse(new FakeSolarLayers());
+  if (config.FAKE_PROVIDERS) return withReviewHouse(new FakeSolarLayers());
   return googleSolarLayersFor(config) ?? new UnconfiguredSolarLayers();
+}
+
+/** The fakes answer one synthetic house (fakes/review-house.ts), so the roof in 3D and Review run without Google. */
+function withReviewHouse(fake: FakeSolarLayers): FakeSolarLayers {
+  fake.set(coversReviewHouse, reviewHouseLayers());
+  return fake;
 }

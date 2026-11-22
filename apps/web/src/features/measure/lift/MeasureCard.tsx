@@ -10,6 +10,9 @@ import { LINE_COLORS, type RoofLineKind, type RoofModel } from './roofModel.ts';
 import { ScanCardHead } from './ScanCardHead.tsx';
 import { shownShare, stageAt, type ScanSession } from './scan.ts';
 import type { QuoteSession } from './slots.ts';
+import type { ReviewSession } from './review.ts';
+import { CorrectionsLine, ReviewPanel } from './ReviewPanel.tsx';
+import { roofReview } from '../../../copy/roofReview.ts';
 import styles from './MeasureCard.module.css';
 
 type Cell = { key: string; label: string; value: string; line?: RoofLineKind; muted?: boolean };
@@ -147,6 +150,7 @@ export function MeasureCard({
   panels,
   model = null,
   quote = null,
+  review = null,
 }: {
   m: MeasurementView;
   numbers: CardNumbers;
@@ -160,6 +164,8 @@ export function MeasureCard({
   /** The measured roof, for the sections line. */
   model?: RoofModel | null;
   quote?: QuoteSession | null;
+  /** Review and correct (a 3D roof): the corrections line, the prompt and, reviewing, the controls. */
+  review?: ReviewSession | null;
 }) {
   const adjustId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -170,6 +176,7 @@ export function MeasureCard({
   const stage = stageAt(scan.progress);
   const pitchKnown = !scanning || scan.progress >= 0.55;
   const open = editing && panels !== null && !scanning;
+  const reviewing = review?.active === true && !scanning;
   const title = scanning
     ? stage === 'tracing'
       ? liftMeasure.stage.tracing(scan.facets)
@@ -190,7 +197,7 @@ export function MeasureCard({
   };
 
   return (
-    <section className={styles.card} aria-label={liftMeasure.statsLabel} data-measure-card="" data-phase={scan.phase} data-editing={open ? 'true' : 'false'}>
+    <section className={styles.card} aria-label={liftMeasure.statsLabel} data-measure-card="" data-phase={scan.phase} data-editing={open || reviewing ? 'true' : 'false'} data-reviewing={reviewing ? 'true' : undefined}>
       <ScanCardHead
         title={title}
         scanning={scanning}
@@ -199,7 +206,7 @@ export function MeasureCard({
         onRemeasure={!m.locked && m.kind !== 'exact' ? scan.restart : undefined}
       />
       <div ref={scrollRef} className={styles.scroll} data-card-scroll="">
-        <div className={styles.body} data-compact={open ? 'true' : 'false'}>
+        <div className={styles.body} data-compact={open || reviewing ? 'true' : 'false'}>
           <div className={styles.big}>
             <span className={styles.label}>{liftMeasure.totalArea}</span>
             <span className={styles.squaresRow}>
@@ -226,12 +233,12 @@ export function MeasureCard({
           </p>
         ) : null}
         {outlineOnly && !scanning ? <p className={styles.note}>{liftMeasure.outlineOnly}</p> : null}
-        {m.pitchSource === 'solar' && m.kind !== 'exact' && !scanning ? (
+        {m.pitchSource === 'solar' && m.kind !== 'exact' && !scanning && !reviewing ? (
           <p className={styles.note} data-source="solar">
             {legal.solarPitchAttribution}
           </p>
         ) : null}
-        {m.needsReview != null && m.kind !== 'exact' && !scanning ? (
+        {m.needsReview != null && m.kind !== 'exact' && !scanning && !reviewing ? (
           <div className={styles.note} data-tone="review" role="status">
             <strong>{liftMeasure.needsReview}</strong>
             {m.needsReview.reasons.map((r) => (
@@ -241,12 +248,12 @@ export function MeasureCard({
             ))}
           </div>
         ) : null}
-        {edgeCue !== null && m.kind !== 'exact' && !scanning ? (
+        {edgeCue !== null && m.kind !== 'exact' && !scanning && !reviewing ? (
           <p className={styles.note} data-tone="edge-cue">
             {edgeCue}
           </p>
         ) : null}
-        {m.roof3d != null && m.kind !== 'exact' && !scanning ? (
+        {m.roof3d != null && m.kind !== 'exact' && !scanning && !reviewing ? (
           <p className={styles.note} data-source="solar-3d">
             {legal.solar3dAttribution}
           </p>
@@ -261,6 +268,13 @@ export function MeasureCard({
             {liftMeasure.lidarAdded(m.roof3d.lidarFusion.addedPlanSqFt)}
           </p>
         ) : null}
+        {review !== null && !scanning ? <CorrectionsLine review={review} /> : null}
+        {review !== null && review.canCorrect && review.prompt !== null && !reviewing && !open && !scanning ? (
+          <p className={styles.reviewPrompt} data-review-prompt={review.prompt.complex ? 'complex' : 'trees'}>
+            {review.prompt.complex ? roofReview.complexPrompt : roofReview.treesPrompt}
+          </p>
+        ) : null}
+        {reviewing && review !== null ? <ReviewPanel review={review} m={m} model={model} /> : null}
         {open ? (
           <div id={adjustId} className={styles.adjust}>
             {panels}
@@ -270,7 +284,7 @@ export function MeasureCard({
           </div>
         ) : null}
       </div>
-      {!scanning && model !== null && quote !== null ? <Sections model={model} quote={quote} locked={locked} editing={open} /> : null}
+      {!scanning && !reviewing && model !== null && quote !== null ? <Sections model={model} quote={quote} locked={locked} editing={open} /> : null}
       {!scanning && quote?.sectionsReset ? (
         <p className={styles.note} data-tone="reset" role="status">
           {liftMeasure.sectionsReset}
@@ -290,6 +304,11 @@ export function MeasureCard({
             >
               {liftMeasure.adjust}
               <Icon name="chevd" size={16} className={styles.chevron} />
+            </Button>
+          ) : null}
+          {review !== null && review.canCorrect ? (
+            <Button variant={reviewing ? 'default' : 'ghost'} size="sm" className={styles.footButton} aria-pressed={reviewing} onClick={() => review.setActive(!reviewing)}>
+              {reviewing ? roofReview.doneReviewing : roofReview.review}
             </Button>
           ) : null}
           <Tag data-kind={m.kind}>{m.kind === 'exact' ? measure.exactLabel : measure.estimateLabel}</Tag>
