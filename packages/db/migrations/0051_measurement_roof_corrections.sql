@@ -1,0 +1,1 @@
+ALTER TABLE "measurements" ADD COLUMN "roof_corrections" jsonb DEFAULT '[]'::jsonb NOT NULL;

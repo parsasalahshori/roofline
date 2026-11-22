@@ -46,6 +46,7 @@ import type { Outline, InstantEstimate, LngLat, Ring } from './roof.ts';
 import type { RoofModel, RoofPlane } from './roof-model.ts';
 import type { PitchSource } from './solar.ts';
 import type { Roof3d, Roof3dNoneReason, RoofQualityReason } from './roof-3d.ts';
+import type { StoredRoofCorrection } from './roof-corrections.ts';
 import type { AddOn } from './tiers.ts';
 import type { Scope, Calculation, QuoteLine } from './pricing.ts';
 
@@ -97,6 +98,21 @@ export type MeasurementView = {
    * version are older): it is what was priced, but measuring again may draw it differently. Absent when current.
    */
   roof3dOutdated?: boolean;
+  /**
+   * What a person corrected on the 3D roof (review and correct), while the roof drawn is the reconstruction: the stored
+   * list (oldest first), those that no longer find their line or section on this roof, the lines and faces of
+   * `roof3d` (already corrected) a person changed, and the sections marked not roof (their rings, drawn as left out).
+   * Absent or null: nothing corrected, or no 3D roof.
+   */
+  roofCorrections?: MeasurementRoofCorrections | null;
+};
+
+export type MeasurementRoofCorrections = {
+  items: StoredRoofCorrection[];
+  dropped: number[];
+  editedLines: number[];
+  editedFaces: number[];
+  removed: { ring: LngLat[] }[];
 };
 export type ProposalOptionView = {
   id: string; tier: Tier; name: string; highlights: string[]; scope: Scope; addOns: AddOn[]; calculation: Calculation;

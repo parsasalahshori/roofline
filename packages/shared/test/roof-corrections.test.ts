@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorOf, applyRoofCorrections, correctedRoof, PITCH_SPREAD_X12, resolveCorrections, type StoredRoofCorrection } from '../src/roof-corrections.ts';
+import { anchorOf, applyRoofCorrections, correctedRoof, mainPitchFace, PITCH_SPREAD_X12, resolveCorrections, type StoredRoofCorrection } from '../src/roof-corrections.ts';
 import { isRoof3d, type Roof3d } from '../src/roof-3d.ts';
 import { roofModelFrom3d } from '../src/roof-model.ts';
 import { reconstructRoof, toRoof3d } from '../src/roof-reconstruct/index.ts';
@@ -121,9 +121,9 @@ describe('applyRoofCorrections: what it refuses', () => {
       [4, 'bad-pitch'],
       [5, 'bad-pitch'],
       [6, 'flat-face'],
-      [8, 'repeated'],
     ]);
-    expect(r.roof.lines[1]!.kind).toBe('valley');
+    // A list is a history: the later answer for line 1 wins.
+    expect(r.roof.lines[1]!.kind).toBe('hip');
   });
 
   it('no corrections: the same roof', () => {
@@ -208,5 +208,34 @@ describe('resolveCorrections: stored corrections find their line or section agai
     const r = correctedRoof(without, stored);
     expect(r.dropped).toEqual([0]);
     expect(r.applied).toBe(0);
+  });
+});
+
+describe('applyRoofCorrections: a list of corrections is a history', () => {
+  it("a section's own pitch beats the slope's pitch whichever was set first; later slope pitches replace earlier ones", () => {
+    const main = mainPitchFace(TWO);
+    expect(main).toBeGreaterThanOrEqual(0);
+    const other = TWO.faces.findIndex((f, i) => i !== main && !f.flat && Math.abs(f.pitchX12 - TWO.faces[main]!.pitchX12) <= PITCH_SPREAD_X12);
+    expect(other).toBeGreaterThanOrEqual(0);
+    const r = applyRoofCorrections(TWO, [
+      { kind: 'pitch', face: other, pitchX12: 9, spread: 0 },
+      { kind: 'pitch', face: main, pitchX12: 6 },
+      { kind: 'pitch', face: main, pitchX12: 7 },
+    ]);
+    expect(r.roof.faces[r.faceIndex[other]!]!.pitchX12).toBe(9);
+    expect(r.roof.faces[r.faceIndex[main]!]!.pitchX12).toBe(7);
+  });
+
+  it('retyping a line back to what was measured leaves it unedited; lineIndex follows deleted lines', () => {
+    const i = HIP_ROOF.lines.findIndex((l) => l.kind === 'hip');
+    const r = applyRoofCorrections(HIP_ROOF, [
+      { kind: 'line-kind', line: i, to: 'valley' },
+      { kind: 'line-kind', line: i, to: 'hip' },
+      { kind: 'line-kind', line: 0, to: 'none' },
+    ]);
+    expect(r.changedLines).toEqual([0]);
+    expect(r.lineIndex[0]).toBeNull();
+    expect(r.lineIndex[1]).toBe(0);
+    expect(r.roof.lines[r.lineIndex[i]!]!.kind).toBe('hip');
   });
 });

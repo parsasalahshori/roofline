@@ -43,6 +43,7 @@ import {
   type AddOnUnit,
   type RoofPlane,
   type Roof3dSnapshot,
+  type StoredRoofCorrection,
   type SolarSnapshot,
   type WorkHours,
   WINDOW_DETECTORS,
@@ -1126,6 +1127,13 @@ export const measurements = pgTable(
      * its real outline and the roof drawn is its faces and lines.
      */
     roof3d: jsonb('roof_3d').$type<Roof3dSnapshot>(),
+    /**
+     * Corrections a person made to the 3D roof (review and correct): an ordered list, oldest first, each with where on
+     * the roof it was made, who made it and when (StoredRoofCorrection). Applied over `roof_3d` on every read
+     * (correctedRoof), so the original reconstruction is never changed and a new measurement can take them again or
+     * drop them; the stored totals below are the corrected roof's.
+     */
+    roofCorrections: jsonb('roof_corrections').$type<StoredRoofCorrection[]>().notNull().default([]),
     /**
      * When the Google content this row holds (the Solar answer in `solar`, the roof photo named by `roof_3d`) must be
      * gone: its download + 30 days (measurementGoogleDeleteBy). The google-retention job clears that content then and

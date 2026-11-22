@@ -47,6 +47,8 @@ export type RoofCorrectionResult = {
   removedFaces: number[];
   /** For each input face, its index in roof.faces (null: removed). */
   faceIndex: (number | null)[];
+  /** For each input line, its index in roof.lines (null: deleted, or gone with a section). */
+  lineIndex: (number | null)[];
 };
 
 /** Faces this many x/12 or closer to the tapped face's measured pitch are the same slope and take the corrected pitch. */
@@ -61,11 +63,10 @@ export function applyRoofCorrections(roof: Roof3d, corrections: readonly RoofCor
   const faces = roof.faces.map((f) => ({ ...f }));
   const kinds: (Roof3dLineKind | 'none')[] = roof.lines.map((l) => l.kind);
   const rejected: RoofCorrectionResult['rejected'] = [];
-  const seenLine = new Set<number>();
-  const seenFace = new Set<number>();
   const removed = new Set<number>();
   const changedLines = new Set<number>();
-  const newPitch = new Map<number, number>();
+  const direct = new Map<number, number>();
+  const slope = new Map<number, number>();
   let applied = 0;
   const validKind = (k: unknown): k is Roof3dLineKind | 'none' => k === 'none' || k === 'step' || (ROOF_3D_LINE_KINDS as readonly unknown[]).includes(k);
   const faceOk = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < faces.length;
@@ -74,11 +75,11 @@ export function applyRoofCorrections(roof: Roof3d, corrections: readonly RoofCor
     if (c.kind === 'line-kind') {
       if (!Number.isInteger(c.line) || c.line < 0 || c.line >= roof.lines.length) return void rejected.push({ index, reason: 'no-such-line' });
       if (!validKind(c.to)) return void rejected.push({ index, reason: 'bad-kind' });
-      if (seenLine.has(c.line)) return void rejected.push({ index, reason: 'repeated' });
-      seenLine.add(c.line);
+      // A list is a history: a later answer for the same line replaces an earlier one.
       if (kinds[c.line] !== c.to) {
         kinds[c.line] = c.to;
-        changedLines.add(c.line);
+        if (c.to === roof.lines[c.line]!.kind) changedLines.delete(c.line);
+        else changedLines.add(c.line);
         applied++;
       }
       return;
@@ -98,21 +99,21 @@ export function applyRoofCorrections(roof: Roof3d, corrections: readonly RoofCor
       if (!(Number.isFinite(p) && p >= PITCH_LIMITS_X12.min && p <= PITCH_LIMITS_X12.max)) return void rejected.push({ index, reason: 'bad-pitch' });
       const tapped = roof.faces[c.face]!;
       if (tapped.flat) return void rejected.push({ index, reason: 'flat-face' });
-      if (seenFace.has(c.face)) return void rejected.push({ index, reason: 'repeated' });
-      seenFace.add(c.face);
       const spread = Number.isFinite(c.spread) && (c.spread ?? 0) >= 0 ? c.spread! : PITCH_SPREAD_X12;
-      let any = false;
-      roof.faces.forEach((f, i) => {
-        if (f.flat || Math.abs(f.pitchX12 - tapped.pitchX12) > spread || (spread === 0 && i !== c.face)) return;
-        // A face a person set directly keeps that answer over one spread from another tap.
-        if (newPitch.has(i) && seenFace.has(i) && i !== c.face) return;
-        newPitch.set(i, p);
-        any = true;
-      });
-      if (any) applied++;
+      // A section's own pitch (spread 0) beats a slope's, whichever came first; within each kind the later one wins.
+      if (spread === 0) {
+        direct.set(c.face, p);
+      } else {
+        roof.faces.forEach((f, i) => {
+          if (!f.flat && Math.abs(f.pitchX12 - tapped.pitchX12) <= spread) slope.set(i, p);
+        });
+      }
+      applied++;
     }
   });
 
+  const newPitch = new Map<number, number>(slope);
+  for (const [i, p] of direct) newPitch.set(i, p);
   const changedFaces: number[] = [];
   const ratio = new Map<number, number>();
   for (const [i, p] of newPitch) {
@@ -133,6 +134,7 @@ export function applyRoofCorrections(roof: Roof3d, corrections: readonly RoofCor
   for (let i = 0; i < faces.length; i++) faceIndex.push(removed.has(i) ? null : next++);
 
   const lines: Roof3d['lines'] = [];
+  const lineIndex: (number | null)[] = roof.lines.map(() => null);
   roof.lines.forEach((l, i) => {
     let kind = kinds[i]!;
     if (kind === 'none') return;
@@ -153,6 +155,7 @@ export function applyRoofCorrections(roof: Roof3d, corrections: readonly RoofCor
       }
       changedLines.add(i);
     }
+    lineIndex[i] = lines.length;
     const out = { ...l, kind, faces: fs.map((k) => faceIndex[k] ?? null).filter((k): k is number => k !== null) };
     const rs = l.faces.map((k) => ratio.get(k)).filter((r): r is number => r !== undefined);
     if (rs.length === 0 || !(l.riseFt > 0)) {
@@ -174,7 +177,24 @@ export function applyRoofCorrections(roof: Roof3d, corrections: readonly RoofCor
     changedLines: [...changedLines].sort((a, b) => a - b),
     removedFaces: [...removed].sort((a, b) => a - b),
     faceIndex,
+    lineIndex,
   };
+}
+
+/**
+ * The face whose pitch is the roof's main pitch: of the faces at the whole pitch holding the most sloped area (as the
+ * benchmark's scorer reads it), the largest. -1 when the roof has no sloped face.
+ */
+export function mainPitchFace(roof: Roof3d): number {
+  const byPitch = new Map<number, number>();
+  for (const f of roof.faces) if (!f.flat) byPitch.set(Math.round(f.pitchX12), (byPitch.get(Math.round(f.pitchX12)) ?? 0) + f.slopedAreaSqFt);
+  let main: number | null = null;
+  for (const [p, a] of byPitch) if (main === null || a > byPitch.get(main)! || (a === byPitch.get(main)! && p < main)) main = p;
+  let best = -1;
+  roof.faces.forEach((f, i) => {
+    if (!f.flat && Math.round(f.pitchX12) === main && (best < 0 || f.planAreaSqFt > roof.faces[best]!.planAreaSqFt)) best = i;
+  });
+  return best;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- anchors

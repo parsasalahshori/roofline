@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { getMeasurement, gutterInputs, measurementRoof3d, roofPhotoGone, setGutterAdjustments, updateMeasurement, withTenant, type GutterInputs, type MeasurementPatch, type TenantContext } from '@roofline/db';
-import { ADDED_RUN_ID, eaveHeight, gutterRuns, gutterView, MAX_ADDED_GUTTER_RUNS, MAX_ADDED_RUN_FT, MAX_DOWNSPOUTS_PER_RUN, MAX_EXCLUDED_FACETS, MAX_GUTTER_RUNS, MAX_GUTTER_TOTAL_FT, MAX_RUN_LABEL, type GutterMeasurementView, type MeasurementView, outlineProblem, solarDataCurrent, type LngLat, type Outline, type Ring } from '@roofline/shared';
+import { editRoofCorrections, getMeasurement, gutterInputs, measurementRoof3d, roofPhotoGone, setGutterAdjustments, updateMeasurement, withTenant, type GutterInputs, type MeasurementPatch, type RoofCorrectionEdit, type TenantContext } from '@roofline/db';
+import { ADDED_RUN_ID, eaveHeight, PITCH_LIMITS_X12, ROOF_3D_LINE_KINDS, gutterRuns, gutterView, MAX_ADDED_GUTTER_RUNS, MAX_ADDED_RUN_FT, MAX_DOWNSPOUTS_PER_RUN, MAX_EXCLUDED_FACETS, MAX_GUTTER_RUNS, MAX_GUTTER_TOTAL_FT, MAX_RUN_LABEL, type GutterMeasurementView, type MeasurementView, outlineProblem, solarDataCurrent, type LngLat, type Outline, type Ring } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
 import { aerialMeasure } from '../estimator/aerial.ts';
 import { requestExactReport } from '../estimator/exact-report.ts';
@@ -28,6 +28,11 @@ const VALLEY_MESSAGE = 'Please enter a valley length of 0 feet or more.';
 const LOCKED_MESSAGE = 'Make a new measurement to change a sent proposal.';
 /** B5: an exact report's numbers are what was measured; they are never edited. */
 export const EXACT_LOCKED_MESSAGE = 'An exact report cannot be changed. Make a new measurement to change it.';
+const NO_ROOF_3D_MESSAGE = 'This measurement has no 3D roof to correct.';
+const NOTHING_TO_UNDO_MESSAGE = 'There is nothing to undo.';
+const CORRECTION_MESSAGE = 'That change does not fit this roof. Reload and try again.';
+/** Most corrections one measurement keeps (a review is a handful; a runaway client is not). */
+const MAX_ROOF_CORRECTIONS = 200;
 const EXACT_NOT_SET_UP_MESSAGE = "Exact reports aren't set up yet.";
 
 const CREATE_FIELDS = ['propertyId', 'address', 'jobId'] as const;
@@ -78,6 +83,20 @@ const PrefetchBody = z
   })
   .strict()
   .refine((b) => b.propertyId !== undefined || b.address !== undefined, { message: PICK_ADDRESS_MESSAGE, path: ['address'] });
+
+/** A correction to the 3D roof as the app sends it (line and face numbers of the roof it shows). */
+const CorrectionBody = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('line-kind'), line: z.number().int().min(0).max(10_000), to: z.enum([...ROOF_3D_LINE_KINDS, 'none']) }).strict(),
+  z
+    .object({
+      kind: z.literal('pitch'),
+      face: z.number().int().min(0).max(10_000).optional(),
+      pitchX12: z.number().min(PITCH_LIMITS_X12.min).max(PITCH_LIMITS_X12.max),
+      spread: z.number().min(0).max(6).optional(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('not-roof'), face: z.number().int().min(0).max(10_000) }).strict(),
+]);
 
 const PatchBody = z
   .object({
@@ -344,7 +363,38 @@ export function measurementRoutes(deps: AppDeps): Router {
     if (result === 'no_structure') throw new AppError(400, NO_STRUCTURE_MESSAGE, 'includedStructures');
     if (result === 'unknown_facet') throw new AppError(400, FACETS_MESSAGE, 'excludedFacets');
     if (result === 'no_facets') throw new AppError(400, NO_FACETS_MESSAGE, 'excludedFacets');
+    if (result === 'no_roof3d') throw new AppError(409, NO_ROOF_3D_MESSAGE);
     res.json(forViewer(result, ctx));
+  });
+
+  // Review and correct: a person's corrections to the 3D roof, kept on the measurement over the reconstruction.
+  const editCorrections = async (ctx: TenantContext, id: string, edit: RoofCorrectionEdit) => {
+    const result = await withTenant(pools, ctx, (tx) => editRoofCorrections(tx, ctx, id, edit, clock.now()));
+    if (result === null) throw new AppError(404, MESSAGES.notFound);
+    if (result === 'exact') throw new AppError(409, EXACT_LOCKED_MESSAGE);
+    if (result === 'locked') throw new AppError(409, LOCKED_MESSAGE);
+    if (result === 'no_roof3d') throw new AppError(409, NO_ROOF_3D_MESSAGE);
+    if (result === 'nothing') throw new AppError(409, NOTHING_TO_UNDO_MESSAGE);
+    if (result === 'bad') throw new AppError(400, CORRECTION_MESSAGE);
+    return forViewer(result, ctx);
+  };
+
+  router.post('/:id/corrections', async (req, res) => {
+    const { ctx } = req;
+    const id = idParam(req.params.id);
+    const body = parse(CorrectionBody, req.body);
+    const current = await withTenant(pools, ctx, (tx) => getMeasurement(tx, ctx, id));
+    if (current === null) throw new AppError(404, MESSAGES.notFound);
+    if ((current.roofCorrections?.items.length ?? 0) >= MAX_ROOF_CORRECTIONS) throw new AppError(400, CORRECTION_MESSAGE);
+    res.status(201).json(await editCorrections(ctx, id, { add: body }));
+  });
+
+  router.delete('/:id/corrections/last', async (req, res) => {
+    res.json(await editCorrections(req.ctx, idParam(req.params.id), { undo: true }));
+  });
+
+  router.delete('/:id/corrections', async (req, res) => {
+    res.json(await editCorrections(req.ctx, idParam(req.params.id), { clear: true }));
   });
 
   router.post('/:id/exact-report', async (req, res) => {

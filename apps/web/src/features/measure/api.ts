@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 import { apiFetch } from '../../api/client.ts';
 import { keys } from '../../api/keys.ts';
+import type { RoofLineKind } from '@roofline/shared';
 import type { MeasurementPatch, MeasurementPreview, MeasurementView } from './types.ts';
 
 // The key stays local to this file: nothing else reads or writes a measurement's cache entry.
@@ -46,4 +47,35 @@ export function useExactReport(id: string): UseMutationResult<{ taskId: string }
     mutationFn: () => apiFetch<{ taskId: string }>(`/api/measurements/${id}/exact-report`, { method: 'POST' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.approvals }),
   });
+}
+
+/** A correction to the 3D roof as the roof view sends it (line and face numbers of the roof it shows). */
+export type RoofCorrectionBody =
+  | { kind: 'line-kind'; line: number; to: RoofLineKind | 'none' }
+  | { kind: 'pitch'; face?: number; pitchX12: number; spread?: number }
+  | { kind: 'not-roof'; face: number };
+
+/**
+ * Review and correct: POST /api/measurements/:id/corrections (add one), DELETE .../corrections/last (undo),
+ * DELETE .../corrections (reset to measured). Each answers the measurement as corrected, written into its cache.
+ */
+export function useRoofCorrections(id: string) {
+  const queryClient = useQueryClient();
+  const onSuccess = (result: MeasurementView) => {
+    queryClient.setQueryData(measurementKey(id), result);
+  };
+  return {
+    add: useMutation({
+      mutationFn: (body: RoofCorrectionBody) => apiFetch<MeasurementView>(`/api/measurements/${id}/corrections`, { method: 'POST', body }),
+      onSuccess,
+    }),
+    undo: useMutation({
+      mutationFn: () => apiFetch<MeasurementView>(`/api/measurements/${id}/corrections/last`, { method: 'DELETE' }),
+      onSuccess,
+    }),
+    reset: useMutation({
+      mutationFn: () => apiFetch<MeasurementView>(`/api/measurements/${id}/corrections`, { method: 'DELETE' }),
+      onSuccess,
+    }),
+  };
 }

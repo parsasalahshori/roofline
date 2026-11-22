@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import {
   companySettings,
   createMeasurement,
+  latestRoofCorrections,
   createProperty,
   CustomerRequiredError,
   DuplicateAddressError,
@@ -575,7 +576,10 @@ export async function measureProperty(
       // The footprint that stands for the home: the one picked, unless the 3D roof showed it is a neighbour's.
       const main = r3.main;
       if (r3.roof !== null) {
-        const view = await createMeasurement(tx, ctx, roof3dInput(property, point, r3.roof, r3.snapshot, rows, main, settings, jobId, solar), now);
+        // The corrections a person made on this home's last 3D measurement go with it (those that still fit apply).
+        const carried = await latestRoofCorrections(tx, ctx, property.id);
+        const input = roof3dInput(property, point, r3.roof, r3.snapshot, rows, main, settings, jobId, solar);
+        const view = await createMeasurement(tx, ctx, carried.length > 0 ? { ...input, roofCorrections: carried } : input, now);
         if (main !== undefined) await setPropertyFootprint(tx, ctx, property.id, main.id);
         return view;
       }

@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { carryExcluded, cleanExcluded, isRoof3d, measureRoof, measurementGoogleDeleteBy, ROOF_3D_NONE_REASONS, roof3dSnapshotCurrent, sameOutline, solarDataCurrent, type InstantEstimate, type LngLat, type MeasurementKind, type MeasurementMethod, type MeasurementView, type Outline, type PitchSource, type Ring, type Roof3dInput, type Roof3dSnapshot, type RoofModel, type RoofPlane, type SolarSnapshot } from '@roofline/shared';
+import { anchorOf, applyRoofCorrections, carryExcluded, cleanExcluded, correctedRoof, isRoof3d, mainPitchFace, measureRoof, resolveCorrections, type MeasurementRoofCorrections, type RoofCorrection, type Roof3dLineKind, type StoredRoofCorrection, measurementGoogleDeleteBy, ROOF_3D_NONE_REASONS, roof3dSnapshotCurrent, sameOutline, solarDataCurrent, type InstantEstimate, type LngLat, type MeasurementKind, type MeasurementMethod, type MeasurementView, type Outline, type PitchSource, type Ring, type Roof3dInput, type Roof3dSnapshot, type RoofModel, type RoofPlane, type SolarSnapshot } from '@roofline/shared';
 import { jobs, measurements, properties, proposals } from '../schema/index.ts';
 import type { TenantContext, Tx } from '../tenant.ts';
 import { getProperty, type PropertyRow } from './properties.ts';
@@ -37,6 +37,11 @@ export type NewMeasurement = {
    * again does not buy it again. The roof is drawn from it while an outline ring is its outline.
    */
   roof3d?: Roof3dSnapshot | null;
+  /**
+   * Corrections carried over from the home's last measurement (latestRoofCorrections): applied to this roof by where
+   * they were made, so those that no longer find their line or section are dropped (and the view says so).
+   */
+  roofCorrections?: StoredRoofCorrection[];
 };
 
 export type MeasurementPatch = {
@@ -51,6 +56,11 @@ export type MeasurementPatch = {
    * be a facet of the roof as it is after this change.
    */
   excludedFacets?: string[];
+  /**
+   * The corrections a person made to the 3D roof, replacing the list (oldest first); see editRoofCorrections. The
+   * stored totals are then the corrected roof's.
+   */
+  roofCorrections?: StoredRoofCorrection[];
 };
 
 /** The property (or the job) a measurement is for is not one the member can see, or the job is not at that property. */
@@ -266,6 +276,7 @@ export async function createMeasurement(tx: Tx, ctx: TenantContext, m: NewMeasur
       pitchPlanes: measuredPitch(m.pitchSource ?? null) && m.pitchPlanes != null && m.pitchPlanes.length > 0 ? m.pitchPlanes : null,
       solar: m.solar ?? null,
       roof3d: m.roof3d ?? null,
+      roofCorrections: m.roofCorrections ?? [],
       // Google's content on the row (the Solar answer, the roof photo) goes 30 days after its download.
       googleDeleteBy: measurementGoogleDeleteBy(m.solar ?? null, m.roof3d ?? null),
       createdByUserId: ctx.userId,
@@ -349,6 +360,7 @@ export async function getMeasurement(tx: Tx, ctx: TenantContext, id: string, now
         : null,
     ...(in3d && roofPhotoGone(row.roof3d ?? null, now) ? { roofPhotoExpired: true } : {}),
     needsReview: in3d && (roof3d.roof.quality?.reasons.length ?? 0) > 0 ? { reasons: [...roof3d.roof.quality!.reasons] } : null,
+    roofCorrections: correctionsView(row, in3d),
     ...roof3dStatus(row.roof3d ?? null, in3d),
   };
 }
@@ -381,9 +393,45 @@ function measuredPitch(source: PitchSource | null): boolean {
  * The reconstructed roof kept on a measurement, for measureRoof: its faces keep their own pitch while the pitch is
  * still the reconstruction's; a pitch a person picked is every sloped face's.
  */
-function roof3dOf(row: { pitchSource: PitchSource | null; roof3d: Roof3dSnapshot | null }): Roof3dInput | null {
+function roof3dOf(row: { pitchSource: PitchSource | null; roof3d: Roof3dSnapshot | null; roofCorrections?: StoredRoofCorrection[] | null }): Roof3dInput | null {
   const roof = row.roof3d?.roof;
-  return isRoof3d(roof) ? { roof, ownPitch: row.pitchSource === 'solar-3d' } : null;
+  if (!isRoof3d(roof)) return null;
+  // The one roof every number is worked out from: the reconstruction with the corrections a person made to it.
+  const list = correctionsOf(row);
+  return { roof: list.length > 0 ? correctedRoof(roof, list).roof : roof, ownPitch: row.pitchSource === 'solar-3d' };
+}
+
+/** A row's stored corrections (any stored shape read tolerantly: not a list is none). */
+function correctionsOf(row: { roofCorrections?: StoredRoofCorrection[] | null }): StoredRoofCorrection[] {
+  return Array.isArray(row.roofCorrections) ? row.roofCorrections : [];
+}
+
+/** What the view says about the corrections, while the roof drawn is the reconstruction. */
+function correctionsView(row: { roof3d: Roof3dSnapshot | null; roofCorrections?: StoredRoofCorrection[] | null }, in3d: boolean): MeasurementRoofCorrections | null {
+  const roof = row.roof3d?.roof;
+  const list = correctionsOf(row);
+  if (!in3d || !isRoof3d(roof) || list.length === 0) return null;
+  const r = correctedRoof(roof, list);
+  const kept = (v: number | null | undefined): v is number => typeof v === 'number';
+  return {
+    items: list,
+    dropped: r.dropped,
+    editedLines: r.changedLines.map((i) => r.lineIndex[i]).filter(kept),
+    editedFaces: r.changedFaces.map((i) => r.faceIndex[i]).filter(kept),
+    removed: r.removedFaces.map((i) => ({ ring: roof.faces[i]!.ring })),
+  };
+}
+
+/** The facets left out, carried by shape to a roof a correction changed (a section marked not roof, or put back). */
+function carryByShape(before: RoofModel | null, after: RoofModel | null, excluded: readonly string[]): string[] {
+  if (before === null || after === null) return [];
+  const shape = (ring: LngLat[]) => ring.map(([lng, lat]) => `${lng.toFixed(7)},${lat.toFixed(7)}`).join(';');
+  const idByShape = new Map(after.facets.map((f) => [shape(f.ring), f.id]));
+  const shapeById = new Map(before.facets.map((f) => [f.id, shape(f.ring)]));
+  return cleanExcluded(
+    after,
+    cleanExcluded(before, excluded).map((id) => idByShape.get(shapeById.get(id) ?? '') ?? '').filter((id) => id !== ''),
+  );
 }
 
 /** The 3D roof snapshot kept on a measurement the member may see: undefined when they may not see it (or it does not exist). */
@@ -497,7 +545,7 @@ export async function updateMeasurement(
   id: string,
   p: MeasurementPatch,
   now: Date,
-): Promise<MeasurementView | 'exact' | 'locked' | 'unknown_structure' | 'no_structure' | 'unknown_facet' | 'no_facets' | null> {
+): Promise<MeasurementView | 'exact' | 'locked' | 'unknown_structure' | 'no_structure' | 'unknown_facet' | 'no_facets' | 'no_roof3d' | null> {
   const [found] = await tx
     .select({ row: measurements, outlineGeoJson: sql<string | null>`ST_AsGeoJSON(${measurements.outline})` })
     .from(measurements)
@@ -513,6 +561,9 @@ export async function updateMeasurement(
   if (await isMeasurementLocked(tx, ctx, id)) return 'locked';
 
   const current = found.row;
+  if (p.roofCorrections !== undefined && !isRoof3d(current.roof3d?.roof)) return 'no_roof3d';
+  const corrections = p.roofCorrections ?? correctionsOf(current);
+  const correctionsChanged = p.roofCorrections !== undefined && JSON.stringify(p.roofCorrections) !== JSON.stringify(correctionsOf(current));
   let structures = storedStructures(current.structures);
   const outlineBefore: Outline | null = outlineFromGeoJson(found.outlineGeoJson);
   let outline: Outline | null = outlineBefore;
@@ -534,15 +585,17 @@ export async function updateMeasurement(
   const pitchX12 = p.pitchX12 ?? current.pitchX12 ?? 0;
   const overhangFt = p.overhangFt ?? current.overhangFt ?? 0;
   // A pitch a person picks is the whole roof's: the facets stop taking their own from Google Solar's planes.
-  const pitchSource: PitchSource | null = p.pitchX12 !== undefined ? 'manual' : current.pitchSource;
+  // A pitch corrected on the 3D roof is a face's (or a slope's): the faces take their own pitches again.
+  const facePitches = correctionsChanged && current.pitchSource === 'manual' && corrections.some((c) => c.kind === 'pitch');
+  const pitchSource: PitchSource | null = p.pitchX12 !== undefined ? 'manual' : facePitches ? 'solar-3d' : current.pitchSource;
   const pitchPlanes = p.pitchX12 !== undefined ? null : current.pitchPlanes;
   const planes = planesOf({ pitchSource, pitchPlanes });
-  const roof3d = roof3dOf({ pitchSource, roof3d: current.roof3d });
+  const roof3d = roof3dOf({ pitchSource, roof3d: current.roof3d, roofCorrections: corrections });
 
   // The facets left out of the quote, checked against (or carried over to) the roof as it is after this change.
   const excludedBefore = storedExcluded(current.excludedFacets);
   const roofAfter = measureRoof({ outline: outline ?? [], pitchX12, overhangFt, planes, roof3d }).roof;
-  const reshaped = p.outline !== undefined || p.includedStructures !== undefined || p.pitchX12 !== undefined || p.overhangFt !== undefined;
+  const reshaped = p.outline !== undefined || p.includedStructures !== undefined || p.pitchX12 !== undefined || p.overhangFt !== undefined || correctionsChanged;
   let excludedFacets: string[];
   // Whether other facets are quoted than before (the same facets under new letters are not a change).
   let facetsChanged: boolean;
@@ -560,7 +613,8 @@ export async function updateMeasurement(
       planes: planesOf(current),
       roof3d: roof3dOf(current),
     }).roof;
-    excludedFacets = carryExcluded(roofBefore, roofAfter, excludedBefore);
+    // A correction leaves every other section's shape as it was: those stay out under their new letters.
+    excludedFacets = correctionsChanged && p.outline === undefined && p.includedStructures === undefined ? carryByShape(roofBefore, roofAfter, excludedBefore) : carryExcluded(roofBefore, roofAfter, excludedBefore);
     // Carried over means the very same facets (by shape) stay out; none carried quotes the whole roof again.
     facetsChanged = excludedFacets.length === 0;
   } else {
@@ -570,7 +624,7 @@ export async function updateMeasurement(
 
   // A new outline or pitch, or other facets quoted, gets the valleys its roof has (0 means "the roof's"), unless a
   // length is sent with it.
-  const roofChanged = p.outline !== undefined || p.includedStructures !== undefined || p.pitchX12 !== undefined || facetsChanged;
+  const roofChanged = p.outline !== undefined || p.includedStructures !== undefined || p.pitchX12 !== undefined || facetsChanged || correctionsChanged;
   const valleyIn = p.valleyFt ?? (roofChanged ? 0 : (current.valleyFt ?? 0));
   const { estimate, roof } = measureRoof({ outline: outline ?? [], pitchX12, overhangFt, valleyFt: valleyIn, planes, excludedFacets, roof3d });
   const valleyFt = p.valleyFt ?? estimate.valleyFt;
@@ -592,6 +646,7 @@ export async function updateMeasurement(
       excludedFacets,
       pitchSource,
       pitchPlanes,
+      roofCorrections: corrections,
       updatedAt: now,
     })
     .where(and(eq(measurements.id, id), eq(measurements.companyId, ctx.companyId)));
@@ -605,4 +660,95 @@ export async function setPropertyFootprint(tx: Tx, ctx: TenantContext, propertyI
     .update(properties)
     .set({ footprintId })
     .where(and(eq(properties.id, propertyId), eq(properties.companyId, ctx.companyId), propertyScope(ctx)));
+}
+
+/**
+ * A correction as the app sends it: line and face numbers are the roof as the member sees it (the view's `roof3d`, with
+ * the corrections so far). A pitch without a face is the roof's main pitch (every face of that slope follows).
+ */
+export type RoofCorrectionInput =
+  | { kind: 'line-kind'; line: number; to: Roof3dLineKind | 'none' }
+  | { kind: 'pitch'; face?: number; pitchX12: number; spread?: number }
+  | { kind: 'not-roof'; face: number };
+
+export type RoofCorrectionEdit = { add: RoofCorrectionInput } | { undo: true } | { clear: true };
+
+/**
+ * Adds a correction to a measurement's 3D roof (or takes the last one back, or all of them), and stores the totals of
+ * the roof as corrected (updateMeasurement), so the card, proposals and prices follow. Each correction is kept with
+ * where it was made (anchorOf, on the reconstruction as measured), who made it and when. Refused on an exact report
+ * ('exact'), a measurement a signed proposal uses ('locked'), one with no 3D roof drawn ('no_roof3d'), an undo with
+ * nothing to undo ('nothing'), and a correction the roof cannot take ('bad').
+ */
+export async function editRoofCorrections(
+  tx: Tx,
+  ctx: TenantContext,
+  id: string,
+  edit: RoofCorrectionEdit,
+  now: Date,
+): Promise<MeasurementView | 'exact' | 'locked' | 'no_roof3d' | 'nothing' | 'bad' | null> {
+  const [found] = await tx
+    .select({ row: measurements, outlineGeoJson: sql<string | null>`ST_AsGeoJSON(${measurements.outline})` })
+    .from(measurements)
+    .innerJoin(properties, and(eq(properties.id, measurements.propertyId), eq(properties.companyId, measurements.companyId)))
+    .where(and(eq(measurements.id, id), eq(measurements.companyId, ctx.companyId), propertyScope(ctx)))
+    .limit(1)
+    .for('update', { of: measurements });
+  if (!found) return null;
+  const row = found.row;
+  if (row.kind === 'exact') return 'exact';
+  if (await isMeasurementLocked(tx, ctx, id)) return 'locked';
+  const original = row.roof3d?.roof;
+  const outline = outlineFromGeoJson(found.outlineGeoJson);
+  if (!isRoof3d(original) || !(outline ?? []).some((ring) => sameOutline(ring, original))) return 'no_roof3d';
+  const list = correctionsOf(row);
+
+  let next: StoredRoofCorrection[];
+  if ('undo' in edit) {
+    if (list.length === 0) return 'nothing';
+    next = list.slice(0, -1);
+  } else if ('clear' in edit) {
+    if (list.length === 0) return getMeasurement(tx, ctx, id, now);
+    next = [];
+  } else {
+    const shown = correctedRoof(original, list);
+    const input = edit.add;
+    const originOf = (map: (number | null)[], k: number) => map.findIndex((v) => v === k);
+    let c: RoofCorrection;
+    if (input.kind === 'line-kind') {
+      const o = Number.isInteger(input.line) ? originOf(shown.lineIndex, input.line) : -1;
+      if (o < 0) return 'bad';
+      c = { kind: 'line-kind', line: o, to: input.to };
+    } else {
+      const f = input.kind === 'pitch' && input.face === undefined ? mainPitchFace(shown.roof) : input.face!;
+      const o = Number.isInteger(f) ? originOf(shown.faceIndex, f) : -1;
+      if (o < 0) return 'bad';
+      c = input.kind === 'pitch'
+        ? { kind: 'pitch', face: o, pitchX12: input.pitchX12, ...(input.spread !== undefined ? { spread: input.spread } : {}) }
+        : { kind: 'not-roof', face: o };
+    }
+    const resolved = resolveCorrections(original, list).corrections;
+    if (applyRoofCorrections(original, [...resolved, c]).rejected.some((r) => r.index === resolved.length)) return 'bad';
+    const anchor = anchorOf(original, c);
+    next = [...list, { ...c, ...(anchor !== undefined ? { anchor } : {}), ...(ctx.userId !== null ? { byUserId: ctx.userId } : {}), createdAt: now.toISOString() }];
+  }
+  const result = await updateMeasurement(tx, ctx, id, { roofCorrections: next }, now);
+  if (result === 'exact' || result === 'locked' || result === 'no_roof3d' || result === null) return result;
+  if (typeof result === 'string') return 'bad';
+  return result;
+}
+
+/**
+ * The corrections a person made on the newest measurement of this home that has a 3D roof (the caller may see), to
+ * carry to a new measurement of it; [] when there is none or nothing was corrected.
+ */
+export async function latestRoofCorrections(tx: Tx, ctx: TenantContext, propertyId: string): Promise<StoredRoofCorrection[]> {
+  const [row] = await tx
+    .select({ roofCorrections: measurements.roofCorrections })
+    .from(measurements)
+    .innerJoin(properties, and(eq(properties.id, measurements.propertyId), eq(properties.companyId, measurements.companyId)))
+    .where(and(eq(measurements.companyId, ctx.companyId), eq(measurements.propertyId, propertyId), isNotNull(measurements.roof3d), propertyScope(ctx)))
+    .orderBy(sql`${measurements.createdAt} desc`)
+    .limit(1);
+  return correctionsOf(row ?? {});
 }
