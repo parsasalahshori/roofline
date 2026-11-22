@@ -78,9 +78,22 @@ complex answer-key houses (`work-r5-newflow/replay/results.md`):
 - Corrections 1-3 still matter for what a person can see is wrong: a deck counted as roof, a wrong pitch, a line
   named wrong. The main-pitch tap takes the complex roofs' area error from 2.7 to 2.1 %.
 
-**"Add a missing section"** (tap where a dormer, small gable or bump-out is missing, pick its kind, accept or discard
-the section placed there) is the next step. See its feasibility measurement (`work-r5-newflow/addsection/results.md`)
-before it gets screens.
+**"Add a missing section" is not built.** In the form briefed (tap where a dormer, small gable or bump-out is
+missing, pick its kind, accept or discard the section placed there) it does not place sections reliably. Measured
+offline on the complex houses (`work-r5-newflow/addsection/results.md`):
+
+- **Placement:** a placed section matched EagleView's (overlap 0.5 or more, pitch within 2/12, its ridge, hip and
+  valley within 35 %) for 3 of 32 missed features on dev and 1 of 27 held-out. Median overlap was 0.32 and 0.21.
+- **Effect on totals:** applied in an order the app could suggest, the placed sections made the line totals worse
+  (25.3 % to 36.9 % after 6 taps).
+- **Why:**
+  - Google's heights barely show these features: inside a typical one the engine's wrong roof is only 0.15 m off.
+  - They are triangles, strips and cones, not rectangles.
+  - Taking the pitch from the roof the section sits on is right twice as often as taking it from the heights.
+- **What it would take:** the section's footprint from the rep (drawing its outline on the photo, a new gesture that
+  needs the owner's approval), with the pitch taken from the roof it sits on and the section's faces built by the
+  straight skeleton of the drawn outline (`roof4/skeleton`). Or a photo-based segmentation that can find these small
+  shapes, which none of our methods does today.
 
 ## Tests
 
