@@ -19,6 +19,7 @@ export * from './csv.ts';
 export * from './roof.ts';
 export * from './roof-model.ts';
 export * from './roof-3d.ts';
+export * from './roof-corrections.ts';
 export * from './solar.ts';
 export * from './tiers.ts';
 export * from './proposals.ts';
