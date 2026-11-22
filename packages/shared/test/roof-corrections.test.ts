@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRoofCorrections, PITCH_SPREAD_X12 } from '../src/roof-corrections.ts';
+import { anchorOf, applyRoofCorrections, correctedRoof, PITCH_SPREAD_X12, resolveCorrections, type StoredRoofCorrection } from '../src/roof-corrections.ts';
 import { isRoof3d, type Roof3d } from '../src/roof-3d.ts';
 import { roofModelFrom3d } from '../src/roof-model.ts';
 import { reconstructRoof, toRoof3d } from '../src/roof-reconstruct/index.ts';
@@ -130,5 +130,83 @@ describe('applyRoofCorrections: what it refuses', () => {
     const r = applyRoofCorrections(HIP_ROOF, []);
     expect(r.applied).toBe(0);
     expect(r.roof).toEqual(HIP_ROOF);
+  });
+});
+
+describe('applyRoofCorrections: not roof', () => {
+  const DECK = roofOf(HIP_FLAT);
+  const deck = DECK.faces.findIndex((f) => f.flat);
+
+  it('a section marked not roof leaves the area; its shared edges become the neighbours\' eaves, its own lines go', () => {
+    const r = applyRoofCorrections(DECK, [{ kind: 'not-roof', face: deck }]);
+    expect(r.applied).toBe(1);
+    expect(r.removedFaces).toEqual([deck]);
+    expect(r.roof.faces).toHaveLength(DECK.faces.length - 1);
+    expect(r.faceIndex[deck]).toBeNull();
+    expect(isRoof3d(r.roof)).toBe(true);
+    const t0 = totals(DECK);
+    const t1 = totals(r.roof);
+    expect(t1.slopedSqFt).toBeCloseTo(t0.slopedSqFt - DECK.faces[deck]!.slopedAreaSqFt, -1);
+    // The deck's edges were ridges where the hip faces met it level: now the hip faces' eaves.
+    const edges = DECK.lines.filter((l) => l.faces.includes(deck) && l.faces.length === 2);
+    const edgeFt = edges.reduce((t, l) => t + l.lengthFt, 0);
+    expect(edgeFt).toBeGreaterThan(0);
+    expect(t1.ridgeFt).toBeCloseTo(t0.ridgeFt - edges.filter((l) => l.kind === 'ridge').reduce((t, l) => t + l.lengthFt, 0), 0);
+    expect(t1.eaveFt).toBeCloseTo(t0.eaveFt + edgeFt, 0);
+    // Every line points at a face that is still there.
+    for (const l of r.roof.lines) for (const k of l.faces) expect(k).toBeLessThan(r.roof.faces.length);
+    expect(r.roof.outline).toEqual(DECK.outline);
+  });
+
+  it('the last section cannot be marked not roof', () => {
+    const r = applyRoofCorrections(HIP_ROOF, [0, 1, 2, 3].map((face) => ({ kind: 'not-roof' as const, face })));
+    expect(r.rejected).toEqual([{ index: 3, reason: 'not-roof' }]);
+    expect(r.roof.faces).toHaveLength(1);
+  });
+});
+
+describe('resolveCorrections: stored corrections find their line or section again', () => {
+  it('on the same roof they apply as made', () => {
+    const i = HIP_ROOF.lines.findIndex((l) => l.kind === 'hip');
+    const c = { kind: 'line-kind' as const, line: i, to: 'valley' as const };
+    const stored: StoredRoofCorrection[] = [{ ...c, anchor: anchorOf(HIP_ROOF, c)! }, { kind: 'pitch', face: 1, pitchX12: 7, anchor: anchorOf(HIP_ROOF, { kind: 'pitch', face: 1, pitchX12: 7 })! }];
+    const r = resolveCorrections(HIP_ROOF, stored);
+    expect(r.dropped).toEqual([]);
+    expect(r.corrections).toEqual([c, { kind: 'pitch', face: 1, pitchX12: 7 }]);
+  });
+
+  it('on a new measurement with its lines and sections in another order they follow the place, not the number', () => {
+    const i = HIP_ROOF.lines.findIndex((l) => l.kind === 'hip');
+    const stored: StoredRoofCorrection[] = [
+      { kind: 'line-kind', line: i, to: 'valley', anchor: anchorOf(HIP_ROOF, { kind: 'line-kind', line: i, to: 'valley' })! },
+      { kind: 'not-roof', face: 0, anchor: anchorOf(HIP_ROOF, { kind: 'not-roof', face: 0 })! },
+    ];
+    // The "new" roof: the same roof, lines reversed end for end and listed backwards, faces listed backwards.
+    const n = HIP_ROOF.faces.length;
+    const again: Roof3d = {
+      ...HIP_ROOF,
+      faces: [...HIP_ROOF.faces].reverse(),
+      lines: [...HIP_ROOF.lines].reverse().map((l) => ({ ...l, coords: [l.coords[1], l.coords[0]] as [typeof l.coords[0], typeof l.coords[1]], faces: l.faces.map((k) => n - 1 - k) })),
+    };
+    const r = resolveCorrections(again, stored);
+    expect(r.dropped).toEqual([]);
+    expect(r.corrections).toEqual([
+      { kind: 'line-kind', line: HIP_ROOF.lines.length - 1 - i, to: 'valley' },
+      { kind: 'not-roof', face: n - 1 },
+    ]);
+    // Applied, the two roofs come out with the same totals.
+    const t0 = totals(correctedRoof(HIP_ROOF, stored).roof);
+    const t1 = totals(correctedRoof(again, stored).roof);
+    expect(t1.hipFt).toBeCloseTo(t0.hipFt, 1);
+    expect(t1.slopedSqFt).toBeCloseTo(t0.slopedSqFt, 1);
+  });
+
+  it('a correction whose line is gone from the new measurement is dropped, and said so', () => {
+    const i = HIP_ROOF.lines.findIndex((l) => l.kind === 'hip');
+    const stored: StoredRoofCorrection[] = [{ kind: 'line-kind', line: i, to: 'valley', anchor: anchorOf(HIP_ROOF, { kind: 'line-kind', line: i, to: 'valley' })! }];
+    const without: Roof3d = { ...HIP_ROOF, lines: HIP_ROOF.lines.filter((_, k) => k !== i) };
+    const r = correctedRoof(without, stored);
+    expect(r.dropped).toEqual([0]);
+    expect(r.applied).toBe(0);
   });
 });
