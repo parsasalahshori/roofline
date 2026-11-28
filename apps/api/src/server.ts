@@ -1,4 +1,5 @@
 import { createApp } from './app.ts';
+import { describeConnections, formatConnectionsTable } from './connections/registry.ts';
 import { buildDeps, loadConfigOrExit } from './deps.ts';
 import { describeErrorForLog } from './errors.ts';
 import { attachRelayUpgrade } from './front-desk/relay-server.ts';
@@ -31,6 +32,12 @@ if (!config.GOOGLE_CLIENT_ID && config.NODE_ENV === 'production') {
   console.warn('GOOGLE_CLIENT_ID is not set: Sign in with Google is off.');
 }
 const app = createApp(deps);
+
+// Which outside services are connected, once at start-up (names and states only, never a value).
+void describeConnections(deps).then(
+  (res) => console.log(`Connections (npm run keys:check -- --live tests them):\n${formatConnectionsTable(res)}`),
+  (err: unknown) => console.warn(`Could not list the connections: ${describeErrorForLog(err)}`),
+);
 
 // Express 5 calls this once, with the error as its argument if listening failed (port in use).
 const server = app.listen(config.PORT, config.HOST, (err?: Error) => {
