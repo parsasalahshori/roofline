@@ -2,7 +2,9 @@ import { endStuckCallsForCompany, frontDeskTextsOn, listIdleSmsConversationIds, 
 import { companiesWithLiveCalls, companyIdsForRetention, markVoiceUrlAttempt, markVoiceUrlSet, numbersNeedingVoiceUrl } from '@roofline/db/system';
 import type { AppDeps } from '../../app.ts';
 import { IDLE_SMS_HOURS } from '../../front-desk/after-call.ts';
-import { applyVoiceUrls, type VoiceUrlResult } from '../../front-desk/number-voice.ts';
+import { applyVoiceUrls, VOICE_HOOK_PATH, VOICE_STATUS_HOOK_PATH, type VoiceUrlResult } from '../../front-desk/number-voice.ts';
+import { isPublicAddress, phoneServiceIsReal } from '../../front-desk/readiness.ts';
+import { reportServiceError, reportServiceOk } from '../../connections/registry.ts';
 import { systemContext } from '../../permissions.ts';
 
 /** How many numbers one repair pass takes (least recently tried first); the schedule runs every two minutes. */
@@ -49,6 +51,38 @@ export async function repairVoiceUrls(deps: AppDeps, limit: number): Promise<Voi
   return applyVoiceUrls(deps, rows, (numberId) => markVoiceUrlSet(deps.pools.system, numberId), failedMarker(deps));
 }
 
+/** What the last successful demo-number repair set, so it is not repeated every two minutes (per process). */
+let demoNumberSetFor: { url: string; at: number } | null = null;
+const DEMO_NUMBER_RECHECK_MS = 30 * 60_000;
+
+/** Test hook: forget what this process already set. */
+export function resetDemoNumberRepair(): void {
+  demoNumberSetFor = null;
+}
+
+/**
+ * DEMO_MODE only: the demo's own number (DEMO_TWILIO_NUMBER) sits on the MAIN Twilio account, so its voice URL
+ * and status callback are set there, to the demo's public address, through the same call control the sub-account
+ * numbers use. Skipped (and said so in the registry) when the address is not public. Never throws.
+ */
+export async function repairDemoNumber(deps: AppDeps, now: Date): Promise<void> {
+  const { config } = deps;
+  const number = config.DEMO_TWILIO_NUMBER;
+  if (config.DEMO_MODE !== true || number === undefined || !phoneServiceIsReal(deps)) return;
+  if (!isPublicAddress(config.PUBLIC_BASE_URL)) return; // The Connections card already says "start a tunnel".
+  const base = config.PUBLIC_BASE_URL;
+  const url = base + VOICE_HOOK_PATH;
+  if (demoNumberSetFor !== null && demoNumberSetFor.url === url && now.getTime() - demoNumberSetFor.at < DEMO_NUMBER_RECHECK_MS) return;
+  if (deps.callControl.setVoiceUrlForMainNumber === undefined) return;
+  try {
+    await deps.callControl.setVoiceUrlForMainNumber(number, url, base + VOICE_STATUS_HOOK_PATH);
+    demoNumberSetFor = { url, at: now.getTime() };
+    reportServiceOk('twilio');
+  } catch {
+    reportServiceError('twilio', 'The demo number could not be pointed at this app: Twilio refused or did not answer. Check DEMO_TWILIO_NUMBER is a number on the main account.', now);
+  }
+}
+
 /**
  * Scheduled job `fd-health` (worker, every two minutes). The LLM health flag is a circuit breaker
  * inside RelaySessions (Ruling DQ), so the worker writes nothing for it. Its one job here is the
@@ -63,6 +97,7 @@ export async function fdHealth(deps: AppDeps, now: Date): Promise<void> {
   } catch {
     console.error('Front Desk: the fd-number-voice repair pass failed.');
   }
+  await repairDemoNumber(deps, now);
   await endStuckCalls(deps, now);
   if (idleSmsPassDue(now)) await queueIdleSmsAfterCalls(deps, now);
 }

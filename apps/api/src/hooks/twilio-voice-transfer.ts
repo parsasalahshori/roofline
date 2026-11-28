@@ -13,8 +13,8 @@ import {
 import { onCallMembers } from '@roofline/db/system';
 import { disclosureGreeting, transferPlan, workIntervals, type TransferReason } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
-import { aiAllowedNow, DIAL_TIMEOUT_SECONDS, relayConnectXml, routeVoice, sendVoiceTwiml, systemCtx, validCallSid, VOICEMAIL_XML, type VoiceRoute } from './twilio-voice-common.ts';
-import { checkSignature, escapeXml, field, FORM_BODY_LIMIT } from './twilio.ts';
+import { aiAllowedNow, checkVoiceSignature, DIAL_TIMEOUT_SECONDS, relayConnectXml, routeVoice, sendVoiceTwiml, systemCtx, validCallSid, VOICEMAIL_XML, type VoiceRoute } from './twilio-voice-common.ts';
+import { escapeXml, field, FORM_BODY_LIMIT } from './twilio.ts';
 
 /*
  * /hooks/twilio/voice-transfer: what happens after the Front Desk hands a call over, and after a
@@ -173,7 +173,7 @@ export function twilioVoiceTransferHooks(deps: AppDeps): Router {
   /** The team member's leg: asks to press 1. Routed by ?company= (To is the member's phone here). */
   router.post('/whisper', async (req, res) => {
     const companyId = queryCompany(req, res);
-    if (companyId === null || (await checkSignature(deps, req, res, companyId)) === null) return;
+    if (companyId === null || (await checkVoiceSignature(deps, req, res, companyId)) === null) return;
     const name = typeof req.query.name === 'string' ? req.query.name : '';
     const action = transferUrl(deps, `/whisper-result?company=${companyId}`);
     sendVoiceTwiml(
@@ -186,7 +186,7 @@ export function twilioVoiceTransferHooks(deps: AppDeps): Router {
   /** 1 lets the Dial connect (an empty response); any other digit hangs up that leg. */
   router.post('/whisper-result', async (req, res) => {
     const companyId = queryCompany(req, res);
-    if (companyId === null || (await checkSignature(deps, req, res, companyId)) === null) return;
+    if (companyId === null || (await checkVoiceSignature(deps, req, res, companyId)) === null) return;
     sendVoiceTwiml(res, field(req, 'Digits') === '1' ? '<Response/>' : HANGUP);
   });
 

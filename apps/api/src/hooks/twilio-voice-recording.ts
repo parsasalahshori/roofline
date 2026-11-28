@@ -1,8 +1,8 @@
 import express, { Router } from 'express';
 import { findCallRecordingBySid, setCallRecording, type TenantContext, withTenant } from '@roofline/db';
 import type { AppDeps } from '../app.ts';
-import { validCallSid } from './twilio-voice-common.ts';
-import { checkSignature, field, FORM_BODY_LIMIT } from './twilio.ts';
+import { checkVoiceSignature, validCallSid } from './twilio-voice-common.ts';
+import { field, FORM_BODY_LIMIT } from './twilio.ts';
 
 /**
  * POST /hooks/twilio/voice/recording: Twilio's recordingStatusCallback. Only a completed recording
@@ -29,7 +29,7 @@ export function twilioVoiceRecordingHooks(deps: AppDeps): Router {
       res.status(404).end();
       return;
     }
-    if ((await checkSignature(deps, req, res, companyId)) === null) return;
+    if ((await checkVoiceSignature(deps, req, res, companyId)) === null) return;
     const recordingSid = field(req, 'RecordingSid');
     if (recordingSid === undefined || recordingSid === '') {
       res.status(400).end();
