@@ -167,6 +167,16 @@ describe('the demo world', () => {
       )
     ).rows[0] as { n: number };
     expect(newer.n).toBe(0);
+    // Follow-up makes one plan a day ('follow_ups'); nothing seeded in the last 24 hours may use it up, or Run now
+    // in a fresh demo makes nothing.
+    const followupsToday = (
+      await owner.query(
+        `select count(*)::int as n from agent_tasks where company_id = $1 and agent = 'follow_up' and kind = 'follow_ups'
+          and created_at > $2::timestamptz - interval '24 hours'`,
+        [first.companyId, now.toISOString()],
+      )
+    ).rows[0] as { n: number };
+    expect(followupsToday.n).toBe(0);
 
     const second = await seedDemoWorld(t.deps.pools, ownerUrl, now, { encryptionKey: TEST_ENCRYPTION_KEY });
     expect(second).toEqual({ created: false, companyId: first.companyId, counts: first.counts });

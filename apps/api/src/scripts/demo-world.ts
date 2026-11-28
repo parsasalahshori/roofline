@@ -552,7 +552,8 @@ const DASH_SPECS: Record<string, DashSpec> = {
   estimator: { kind: 'send_proposal', stepType: 'send_proposal', baseline: 'proposal_sent', units: 1, perUnit: 20, title: (w) => `Sent a proposal for ${w}` },
   claims: { kind: 'claim_packet', stepType: 'send_email_batch', baseline: 'claim_packet', units: 1, perUnit: 30, title: (w) => `Built a claim packet for ${w}` },
   scheduler: { kind: 'weather_moves', stepType: 'send_sms_batch', baseline: 'install_moved', units: 1, perUnit: 10, title: (w) => `Flagged ${w} for a rain day` },
-  follow_up: { kind: 'follow_ups', stepType: 'send_sms_batch', baseline: 'follow_up_sent', units: 6, perUnit: 2, title: (w) => `Sent follow-up texts near ${w}` },
+  // Not 'follow_ups': that kind is the Follow-up agent's one-plan-a-day marker, and today's history must not use it up.
+  follow_up: { kind: 'follow_up_sent', stepType: 'send_sms_batch', baseline: 'follow_up_sent', units: 6, perUnit: 2, title: (w) => `Sent follow-up texts near ${w}` },
 };
 const DASH_AGENTS = ['front_desk', 'storm_scout', 'estimator', 'follow_up', 'claims', 'scheduler'] as const;
 /** Finished tasks per hour for the last 12 hours, oldest first: a quiet night, a busy morning. */
