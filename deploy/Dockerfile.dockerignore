@@ -1,0 +1,9 @@
+**/node_modules
+.git
+v1
+**/dist
+.env*
+.demo-files
+models
+docs
+ops
