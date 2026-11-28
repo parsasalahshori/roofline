@@ -86,6 +86,22 @@ export class TwilioCallControl implements CallControl {
       { VoiceUrl: url, VoiceMethod: 'POST', StatusCallback: statusCallback, StatusCallbackMethod: 'POST' },
     );
   }
+
+  async setVoiceUrlForMainNumber(e164: string, url: string, statusCallback: string): Promise<void> {
+    const list = await this.main.request<{ incoming_phone_numbers?: { sid?: unknown }[] }>(
+      'GET',
+      `${TWILIO_API}/Accounts/${this.mainSid}/IncomingPhoneNumbers.json`,
+      { PhoneNumber: e164 },
+    );
+    const sid = list.incoming_phone_numbers?.[0]?.sid;
+    if (typeof sid !== 'string') throw new TwilioUnreachableError();
+    await this.main.request('POST', `${TWILIO_API}/Accounts/${this.mainSid}/IncomingPhoneNumbers/${sid}.json`, {
+      VoiceUrl: url,
+      VoiceMethod: 'POST',
+      StatusCallback: statusCallback,
+      StatusCallbackMethod: 'POST',
+    });
+  }
 }
 
 /** The real call control when both Twilio master credentials are set, else null. */
