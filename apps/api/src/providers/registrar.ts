@@ -1,4 +1,5 @@
 import type { BrandInfo, CampaignInfo } from '@roofline/shared';
+import { serviceMode } from '../connections/mode.ts';
 import type { Config } from '../config.ts';
 import { FakeTextingRegistrar } from './fakes/registrar.ts';
 import { twilioAccountsFor } from './twilio/accounts.ts';
@@ -44,12 +45,13 @@ const unconfiguredBrands: TextingBrands = {
 };
 
 /**
- * The texting registrar the app uses. Under FAKE_PROVIDERS it is the fake. Otherwise each half comes from
+ * The texting registrar the app uses (serviceMode 'twilio'). For tests and the demo it is the fake. Otherwise each half comes from
  * its Twilio adapter when configured, else from the unconfigured half. Methods are bound, not spread, so
  * class instances keep their `this`. `configured` is true when the accounts half is real.
  */
 export function createRegistrar(config: Config): TextingRegistrar {
-  if (config.FAKE_PROVIDERS) return new FakeTextingRegistrar();
+  const mode = serviceMode(config, 'twilio');
+  if (mode === 'fake' || mode === 'demo') return new FakeTextingRegistrar();
   const accountsReal = twilioAccountsFor(config);
   const accounts = accountsReal ?? unconfiguredAccounts;
   const brands = twilioBrandsFor(config) ?? unconfiguredBrands;

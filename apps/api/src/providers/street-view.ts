@@ -1,4 +1,5 @@
 import type { LngLat } from '@roofline/shared';
+import { serviceMode } from '../connections/mode.ts';
 import type { Config } from '../config.ts';
 import { FakeStreetView } from './fakes/street-view.ts';
 
@@ -188,9 +189,9 @@ export class GoogleStreetView implements StreetView {
 
 /** In DEMO_MODE the real one with a key, else the fake; the fake under FAKE_PROVIDERS; otherwise real or unconfigured. */
 export function createStreetView(config: Config): StreetView {
+  const mode = serviceMode(config, 'google_maps', ['GOOGLE_MAPS_API_KEY']);
   const key = config.GOOGLE_MAPS_API_KEY;
-  const real = key ? new GoogleStreetView({ key }) : null;
-  if (config.DEMO_MODE) return real ?? new FakeStreetView();
-  if (config.FAKE_PROVIDERS) return new FakeStreetView();
-  return real ?? new UnconfiguredStreetView();
+  if (mode === 'real' && key) return new GoogleStreetView({ key });
+  if (mode === 'demo' || mode === 'fake') return new FakeStreetView();
+  return new UnconfiguredStreetView();
 }

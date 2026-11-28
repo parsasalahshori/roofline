@@ -53,6 +53,7 @@ import { createSmsAdapter } from './providers/sms.ts';
 import type { StepQueue } from './tasks/queue.ts';
 import { NwsWeatherSource } from './weather/nws.ts';
 import { NullWeatherSource } from './weather/source.ts';
+import { serviceMode, standInsOnly } from './connections/mode.ts';
 
 /*
  * How a process (the API server, the worker) turns its environment into the app's deps. Both
@@ -160,30 +161,39 @@ export class UnconfiguredBroadcastMailer implements BroadcastMailer {
   }
 }
 
+/*
+ * Every seam below follows serviceMode (connections/mode.ts): 'fake' and 'demo' are the stand-ins (the demo's own
+ * where it has one), 'real' the real provider, 'off' the unconfigured one that refuses and says so.
+ */
+
 function adsGoogleFor(config: Config): AdsGoogle {
-  if (config.FAKE_PROVIDERS) return new FakeAdsGoogle();
-  return googleAdsFor(config) ?? new UnconfiguredAdsGoogle();
+  if (serviceMode(config, 'google_ads') === 'real') return googleAdsFor(config) ?? new UnconfiguredAdsGoogle();
+  return standInsOnly(config) ? new FakeAdsGoogle() : new UnconfiguredAdsGoogle();
 }
 
 function adsMetaFor(config: Config): AdsMeta {
-  if (config.FAKE_PROVIDERS) return new FakeAdsMeta();
-  return metaAdsFor(config) ?? new UnconfiguredAdsMeta();
+  if (serviceMode(config, 'meta_ads') === 'real') return metaAdsFor(config) ?? new UnconfiguredAdsMeta();
+  return standInsOnly(config) ? new FakeAdsMeta() : new UnconfiguredAdsMeta();
 }
 
 function broadcastFor(config: Config): BroadcastMailer {
-  if (config.FAKE_PROVIDERS) return new FakeBroadcastMailer();
-  return postmarkBroadcastFor(config) ?? new UnconfiguredBroadcastMailer();
+  if (serviceMode(config, 'postmark') === 'real') return postmarkBroadcastFor(config) ?? new UnconfiguredBroadcastMailer();
+  return standInsOnly(config) ? new FakeBroadcastMailer() : new UnconfiguredBroadcastMailer();
 }
 
 function aerialFor(config: Config): AerialMeasure {
-  if (config.FAKE_PROVIDERS) return new FakeAerialMeasure();
-  return eagleViewPropertyDataFor(config) ?? new UnconfiguredAerial();
+  if (serviceMode(config, 'eagleview') === 'real') return eagleViewPropertyDataFor(config) ?? new UnconfiguredAerial();
+  return standInsOnly(config) ? new FakeAerialMeasure() : new UnconfiguredAerial();
 }
 
+/** Exact reports also need EAGLEVIEW_PRODUCT_ID: real EagleView without one stays the demo's (or off). */
 function exactReportsFor(config: Config): ExactReports {
-  if (config.DEMO_MODE) return new DemoExactReports();
-  if (config.FAKE_PROVIDERS) return new FakeExactReports();
-  return eagleViewOrdersFor(config) ?? new UnconfiguredExactReports();
+  const mode = serviceMode(config, 'eagleview');
+  const fallback = (): ExactReports => (config.DEMO_MODE ? new DemoExactReports() : new UnconfiguredExactReports());
+  if (mode === 'real') return eagleViewOrdersFor(config) ?? fallback();
+  if (mode === 'demo') return new DemoExactReports();
+  if (mode === 'fake') return new FakeExactReports();
+  return new UnconfiguredExactReports();
 }
 
 /** The Llm when no key is set: every call says Front Desk is not set up. */
@@ -236,21 +246,33 @@ export class UnconfiguredCallControl implements CallControl {
   }
 }
 
-/** The fake Llm with FAKE_PROVIDERS, the real one when a key is set, else one that refuses. Never builds a client here. */
+/** The scripted Llm for tests, the demo's script in demo mode, the real one when a key is set, else one that refuses. */
 export function createLlm(config: Config): Llm {
-  // Demo mode: the scripted Front Desk answers believable lines (demo/script.ts) instead of "say that again".
-  if (config.DEMO_MODE) return demoLlm();
-  return config.FAKE_PROVIDERS ? new ScriptedLlm() : (anthropicFor(config) ?? new UnconfiguredLlm());
+  switch (serviceMode(config, 'anthropic')) {
+    case 'real':
+      return anthropicFor(config) ?? new UnconfiguredLlm();
+    // Demo mode: the scripted Front Desk answers believable lines (demo/script.ts) instead of "say that again".
+    case 'demo':
+      return demoLlm();
+    case 'fake':
+      return new ScriptedLlm();
+    case 'off':
+      return new UnconfiguredLlm();
+  }
 }
 
+/** Twilio's four seams (texts, registration, call control, line lookup) turn real together: serviceMode 'twilio'. */
 export function createCallControl(config: Config): CallControl {
-  return config.FAKE_PROVIDERS ? new FakeCallControl() : (twilioCallControlFor(config) ?? new UnconfiguredCallControl());
+  const mode = serviceMode(config, 'twilio');
+  if (mode === 'real') return twilioCallControlFor(config) ?? new UnconfiguredCallControl();
+  return mode === 'off' ? new UnconfiguredCallControl() : new FakeCallControl();
 }
 
 export function createLineLookup(config: Config): LineLookup {
-  return config.FAKE_PROVIDERS
-    ? new FakeLineLookup()
-    : (twilioLookupFor(config) ?? { lineType: async () => 'unknown' as const });
+  const mode = serviceMode(config, 'twilio');
+  const unknown: LineLookup = { lineType: async () => 'unknown' as const };
+  if (mode === 'real') return twilioLookupFor(config) ?? unknown;
+  return mode === 'off' ? unknown : new FakeLineLookup();
 }
 
 /**
@@ -264,9 +286,10 @@ export function createLineLookup(config: Config): LineLookup {
  * (`createFootprintSource`), aerial measurement (EagleView property data), exact reports (EagleView
  * orders) and the object store for signed proposals (`createObjectStore`, R2), and the storm four:
  * Google Ads (`adsGoogle`), Meta ads (`adsMeta`), broadcast email on Postmark's broadcast stream
- * (`broadcast`) and the ad image renderer (`adImage`, resvg). Each seam is the fake when
- * `FAKE_PROVIDERS` is set, the real provider when its settings are present, and otherwise an
- * unconfigured one that refuses its calls; the send gate's registration rule still stops a text to
+ * (`broadcast`) and the ad image renderer (`adImage`, resvg). Each seam follows `serviceMode`
+ * (connections/mode.ts): the fake when `FAKE_PROVIDERS` is set, under DEMO_MODE the real provider when
+ * its settings are complete and the demo's stand-in otherwise, outside demo the real provider when its
+ * settings are present and otherwise an unconfigured one that refuses its calls; the send gate's registration rule still stops a text to
  * a company that is not registered. `queue` is where approved steps go and `jobs` is where
  * background jobs go (the server and the worker pass a `PgBossQueue` and a `PgBossJobs`). The
  * caller ends `deps.pools` when it shuts down.
@@ -275,7 +298,7 @@ export function buildDeps(config: Config, queue: StepQueue, jobs: JobQueue): App
   const pools = createPools({ tenant: config.DATABASE_URL_TENANT, system: config.DATABASE_URL_SYSTEM });
 
   let mailer: Mailer;
-  if (config.POSTMARK_TOKEN && config.MAIL_FROM && !config.DEMO_MODE) {
+  if (serviceMode(config, 'postmark') === 'real' && config.POSTMARK_TOKEN && config.MAIL_FROM) {
     mailer = new PostmarkMailer({ token: config.POSTMARK_TOKEN, from: config.MAIL_FROM });
   } else {
     if (config.NODE_ENV === 'production') {
@@ -285,7 +308,7 @@ export function buildDeps(config: Config, queue: StepQueue, jobs: JobQueue): App
   }
 
   if (config.DEMO_MODE) {
-    console.warn('DEMO_MODE is on: every outside service is a fake; no text, email, call or charge leaves this process.');
+    console.warn('DEMO_MODE is on: a service whose keys are set is real (see the connections table); every other one is a demo stand-in.');
   } else if (config.NODE_ENV === 'production' && !config.ANTHROPIC_API_KEY) {
     console.warn('ANTHROPIC_API_KEY is not set: Front Desk is off.');
   }
@@ -319,7 +342,11 @@ export function buildDeps(config: Config, queue: StepQueue, jobs: JobQueue): App
     adsGoogle: adsGoogleFor(config),
     adsMeta: adsMetaFor(config),
     broadcast: broadcastFor(config),
-    adImage: config.FAKE_PROVIDERS ? new FakeAdImageRenderer() : resvgCardFor(config),
+    // No key of its own: the real renderer when ads are real or the app is not on stand-ins.
+    adImage:
+      standInsOnly(config) && serviceMode(config, 'google_ads') !== 'real' && serviceMode(config, 'meta_ads') !== 'real'
+        ? new FakeAdImageRenderer()
+        : resvgCardFor(config),
     staticMap: createStaticMap(config), // G1 Task 7
     streetView: createStreetView(config),
     windowDetector: createWindowDetector(config),

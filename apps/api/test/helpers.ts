@@ -267,6 +267,11 @@ export function testConfig(
     FRONT_DESK_MAX_CALLS: 40,
     RELAY_PUBLIC_URL: 'wss://app.roofline.test/relay',
     RELAY_TOKEN_SECRET: 'relay-test-secret-0123456789abcdef0123',
+    // Key-ready settings (connections/): lists default to empty, the Estimator agent's cap to 20
+    DEMO_FORCE_FAKE: [],
+    LIVE_TEST_PHONES: [],
+    LIVE_TEST_EMAILS: [],
+    ESTIMATOR_AGENT_DAILY_CAP: 20,
     ...overrides,
   };
 }

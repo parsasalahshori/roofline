@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createPools, migrate } from '@roofline/db';
 import { APP_ROLES, roleUrl, setRolePasswords } from '@roofline/db/testing';
-import { DEMO_COMPANY_NAME, DEMO_LOGIN, DEMO_WINCHOICE_LOGIN, DEMO_WINCHOICE_NAME, DirObjectStore, seedDemoWorld, seedWinChoiceWorld } from '@roofline/api';
+import { DEMO_COMPANY_NAME, DEMO_LOGIN, DEMO_WINCHOICE_LOGIN, DEMO_WINCHOICE_NAME, DirObjectStore, demoKeys, seedDemoWorld, seedWinChoiceWorld, stripProviderEnv } from '@roofline/api';
 import { dockerProblem, nodeProblem, portIsFree, portProblem } from './demo-preflight.ts';
 
 /*
@@ -17,8 +17,8 @@ import { dockerProblem, nodeProblem, portIsFree, portProblem } from './demo-pref
  *  3. Seeds Summit Ridge Roofing (apps/api/src/scripts/demo-world.ts) and WinChoice (demo) (demo-winchoice.ts, a windows-first
  *     company in Arkansas with its own owner login and red brand) unless they are already there.
  *  4. Builds the web app when apps/web/dist was not built from this commit (DEMO_BUILD=1 forces it).
- *  5. Runs the API (which serves the web app) and the worker with DEMO_MODE=1, so every outside
- *     service is a fake: no text, email, call or charge leaves the machine.
+ *  5. Runs the API (which serves the web app) and the worker with DEMO_MODE=1: a service whose keys are in
+ *     .env.keys is real, every other one is the demo's stand-in (apps/api/src/connections, docs/keys.md).
  *
  * `--db-only` stops after the seed, leaving the database running.
  * Ctrl+C stops the app and the database container; the data stays for the next run.
@@ -151,26 +151,16 @@ function demoEncryptionKey(): string {
 const ENCRYPTION_KEY = demoEncryptionKey();
 
 /**
- * The real lookup keys, from .env.keys (git-ignored): GEOCODIO_API_KEY turns on real address lookups,
- * MAPTILER_KEY real map and satellite tiles, and GOOGLE_MAPS_API_KEY Google satellite photos in the roof view,
- * Google Solar roof pitch (and outlines where no footprint is found) and roofs reconstructed in 3D from Google Solar's
- * Data Layers (a paid request per new roof, kept on the measurement). Every other outside service stays a fake.
- * No file, no keys: the plain demo.
+ * The keys, from .env.keys (git-ignored; the names are in .env.keys.example and docs/keys.md). Every name on the
+ * allowlist (apps/api/src/connections/env-keys.ts) goes to the API and the worker, and a service whose settings are
+ * complete runs for real ("key present = real"); the rest stay demo stand-ins. As before, GEOCODIO_API_KEY turns on
+ * real address lookups (and the real building footprints), MAPTILER_KEY real map and satellite tiles, and
+ * GOOGLE_MAPS_API_KEY Google satellite photos, Solar roof pitch, 3D roofs from Solar Data Layers (a paid request per
+ * new roof) and Street View. No file, no keys: the plain demo. Values are never printed, only names.
  */
-function realKeys(): { geocodio?: string; maptiler?: string; google?: string } {
-  const file = `${REPO_ROOT}.env.keys`;
-  if (!existsSync(file)) return {};
-  const text = readFileSync(file, 'utf8');
-  const read = (name: string) => new RegExp(`^${name}=(\\S+)$`, 'm').exec(text)?.[1];
-  return { geocodio: read('GEOCODIO_API_KEY'), maptiler: read('MAPTILER_KEY'), google: read('GOOGLE_MAPS_API_KEY') };
-}
-const KEYS = realKeys();
-/** The web build's map settings: MapTiler with a key, else free OSM tiles and aerial imagery. */
-const WEB_BUILD_ENV: Record<string, string> = {
-  ...(KEYS.maptiler ? { VITE_MAPTILER_KEY: KEYS.maptiler } : { VITE_MAP_TILES: 'osm', VITE_MAP_IMAGERY: 'aerial' }),
-  // Google satellite photos in the roof view (Map Tiles API).
-  ...(KEYS.google ? { VITE_GOOGLE_MAPS_KEY: KEYS.google } : {}),
-};
+const KEYS = demoKeys(existsSync(`${REPO_ROOT}.env.keys`) ? readFileSync(`${REPO_ROOT}.env.keys`, 'utf8') : '');
+/** The web build's map settings: MapTiler with a key, else free OSM tiles and aerial imagery; Google's key for the roof view. */
+const WEB_BUILD_ENV: Record<string, string> = KEYS.web;
 
 const tenantUrl = roleUrl(OWNER_URL, APP_ROLES.tenant, ROLE_PASSWORDS.tenant);
 const systemUrl = roleUrl(OWNER_URL, APP_ROLES.system, ROLE_PASSWORDS.system);
@@ -240,8 +230,12 @@ try {
 }
 
 // 5. The app
+// Never let a key from the shell reach a demo process: the shell's provider variables are dropped, and only
+// .env.keys decides (its names go back in below).
+const shell: NodeJS.ProcessEnv = { ...process.env };
+stripProviderEnv(shell);
 const env: NodeJS.ProcessEnv = {
-  ...process.env,
+  ...shell,
   NODE_ENV: 'development',
   DEMO_MODE: '1',
   PORT: String(PORT),
@@ -260,28 +254,19 @@ const env: NodeJS.ProcessEnv = {
   // The instant quote page (/q/summit-ridge) offers "Measure with the WinChoice app" (a button and a QR code) when this is set;
   // the demo uses a placeholder App Store link unless the shell has one. The phone app talks to /api/public/homeowner/summit-ridge.
   HOMEOWNER_APP_URL: process.env.HOMEOWNER_APP_URL?.trim() || 'https://apps.apple.com/us/app/winchoice/id0000000000',
+  // The keys from .env.keys go in on purpose (PUBLIC_BASE_URL, RELAY_PUBLIC_URL and POLICY_PAGES_DOMAIN too, when the
+  // file has them: a tunnel the owner started, so Twilio, Stripe and OAuth can reach this demo).
+  ...KEYS.env,
 };
-// Never let a real key from the shell reach a demo process.
-for (const name of Object.keys(env)) {
-  if (/^(STRIPE|TWILIO|POSTMARK|ANTHROPIC|GEOCODIO|EAGLEVIEW|GOOGLE_ADS|GOOGLE_SOLAR|GOOGLE_MAPS|META|R2|MAPTILER|GOOGLE_CLIENT|MICROSOFT)_/.test(name)) {
-    delete env[name];
-  }
-}
-// The keys from .env.keys go back in on purpose: real address lookups, the server's MapTiler tiles and Google Solar.
-if (KEYS.geocodio) env.GEOCODIO_API_KEY = KEYS.geocodio;
-if (KEYS.maptiler) env.MAPTILER_SERVER_KEY = KEYS.maptiler;
-if (KEYS.google) env.GOOGLE_SOLAR_API_KEY = KEYS.google;
-// Measure windows: the same Google key for Street View photos of the house's front (Static images and metadata).
-if (KEYS.google) env.GOOGLE_MAPS_API_KEY = KEYS.google;
 // Measure windows' optional detector model (OWLv2, read from disk only): passed when it is there. The detector itself
 // stays off unless WINDOW_DETECTOR=owlv2 is set in the shell.
 {
   const modelDir = process.env.WINDOW_MODEL_DIR ?? `${REPO_ROOT}models`;
   if (existsSync(`${modelDir}/Xenova/owlv2-base-patch16-ensemble/onnx/model_quantized.onnx`)) env.WINDOW_MODEL_DIR = modelDir;
 }
-// Real lookups need real roof outlines: the free Microsoft footprints, loaded per map tile on first use.
-if (KEYS.geocodio) env.DEMO_REAL_FOOTPRINTS = '1';
-if (KEYS.geocodio || KEYS.maptiler || KEYS.google) log(`Real lookups on: ${[KEYS.geocodio && 'Geocodio addresses', KEYS.maptiler && 'MapTiler maps', KEYS.google && 'Google satellite, Solar roof pitch, 3D roofs from Solar Data Layers and Street View photos for Measure windows'].filter(Boolean).join(', ')}.`);
+const has = (name: string) => KEYS.names.includes(name);
+if (has('GEOCODIO_API_KEY') || has('MAPTILER_KEY') || has('GOOGLE_MAPS_API_KEY')) log(`Real lookups on: ${[has('GEOCODIO_API_KEY') && 'Geocodio addresses', has('MAPTILER_KEY') && 'MapTiler maps', has('GOOGLE_MAPS_API_KEY') && 'Google satellite, Solar roof pitch, 3D roofs from Solar Data Layers and Street View photos for Measure windows'].filter(Boolean).join(', ')}.`);
+if (KEYS.names.length > 0) log(`Read from .env.keys (names only): ${KEYS.names.join(', ')}. The API prints which services are connected.`);
 
 function start(name: string, script: string): ChildProcess {
   const child = spawn('npx', ['tsx', script], { cwd: REPO_ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });

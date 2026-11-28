@@ -1,4 +1,5 @@
 import type { CalendarProvider } from '@roofline/shared';
+import { serviceMode } from '../connections/mode.ts';
 import type { Config } from '../config.ts';
 import { FakeCalendarApi } from './fakes/calendar.ts';
 import { googleCalendarFor } from './google-calendar.ts';
@@ -42,14 +43,18 @@ export class UnconfiguredCalendarApi implements CalendarApi {
   async syncEvents(): Promise<SyncPage> { throw new CalendarUnavailableError(NOT_SET_UP); }
 }
 
-/** The calendar apis the app uses: fakes under FAKE_PROVIDERS, else the real adapters when configured. */
+/**
+ * The calendar apis the app uses, each by its own serviceMode (google_oauth, microsoft_oauth): the real adapter when
+ * real, the fake for tests and the demo, else unconfigured.
+ */
 export function createCalendarApis(config: Config): CalendarApis {
-  if (config.FAKE_PROVIDERS) return {
-    google: new FakeCalendarApi('google', { selfCallback: true }),
-    microsoft: new FakeCalendarApi('microsoft', { selfCallback: true }),
+  const pick = (provider: 'google' | 'microsoft', id: 'google_oauth' | 'microsoft_oauth', real: () => CalendarApi | null): CalendarApi => {
+    const mode = serviceMode(config, id);
+    if (mode === 'fake' || mode === 'demo') return new FakeCalendarApi(provider, { selfCallback: true });
+    return real() ?? new UnconfiguredCalendarApi(provider);
   };
   return {
-    google: googleCalendarFor(config) ?? new UnconfiguredCalendarApi('google'),
-    microsoft: microsoftCalendarFor(config) ?? new UnconfiguredCalendarApi('microsoft'),
+    google: pick('google', 'google_oauth', () => googleCalendarFor(config)),
+    microsoft: pick('microsoft', 'microsoft_oauth', () => microsoftCalendarFor(config)),
   };
 }
