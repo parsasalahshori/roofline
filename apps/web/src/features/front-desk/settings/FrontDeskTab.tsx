@@ -4,8 +4,10 @@ import { Banner, Button, EmptyState, Field, Listbox, Panel, Skeleton, Toggle, us
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../../api/client.ts';
 import { useMe } from '../../../api/hooks.ts';
+import { connections } from '../../../copy/connections.ts';
 import { errors } from '../../../copy/errors.ts';
 import { frontDeskSettings } from '../../../copy/front-desk-settings.ts';
+import { ServiceBanner } from '../../connections/ServiceBanner.tsx';
 import form from '../../settings/form.module.css';
 import { SaveBar } from '../../settings/SaveBar.tsx';
 import { ForwardingGuide } from './ForwardingGuide.tsx';
@@ -190,6 +192,8 @@ function FrontDeskForm({ saved, isOwner, voices, saving, serverError, onSave, on
   const fd = frontDeskSettings;
   return (
     <form onSubmit={submit} noValidate className={form.form}>
+      <ServiceBanner service="anthropic" text={connections.frontDeskModel} />
+      <ServiceBanner service="twilio" text={connections.frontDeskTwilio} />
       {bannerMessage ? <Banner tone="danger">{bannerMessage}</Banner> : null}
 
       <Panel title={fd.panels.answering}>

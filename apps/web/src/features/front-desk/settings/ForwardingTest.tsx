@@ -47,10 +47,10 @@ export function ForwardingTest() {
   }
 
   const retry = outcome === 'not_received' || outcome === 'failed';
-  // A refused start (no business number, too many tests today, ...) says why in a plain sentence; anything else is the generic line
+  // A refused start (no business number, too many tests today, texting or calling not set up: 503, ...) says why in a plain sentence; anything else is the generic line
   const startError = start.error;
   const failedSentence =
-    startError instanceof ApiError && startError.status >= 400 && startError.status < 500 && startError.message.trim() !== ''
+    startError instanceof ApiError && ((startError.status >= 400 && startError.status < 500) || startError.status === 503) && startError.message.trim() !== ''
       ? startError.message
       : copy.failed;
 

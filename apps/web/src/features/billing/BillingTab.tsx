@@ -6,8 +6,10 @@ import { useSearchParams } from 'react-router';
 import { useMe } from '../../api/hooks.ts';
 import { keys } from '../../api/keys.ts';
 import { billing } from '../../copy/billing.ts';
+import { connections } from '../../copy/connections.ts';
 import { errors } from '../../copy/errors.ts';
 import { settings } from '../../copy/settings.ts';
+import { ServiceBanner } from '../connections/ServiceBanner.tsx';
 import { billingKey, useBilling, usePortal } from './api.ts';
 import styles from './BillingTab.module.css';
 import { PlanPicker } from './PlanPicker.tsx';
@@ -89,6 +91,7 @@ export function BillingTab() {
   const hasBody = data.usage.length > 0 || data.canOpenPortal;
   return (
     <>
+      <ServiceBanner service="stripe" text={connections.billingStripe} />
       <Panel
         title={data.planName ?? billing.noPlan}
         padded={hasBody}
