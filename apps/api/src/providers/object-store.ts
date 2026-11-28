@@ -1,4 +1,5 @@
 import type { Pools } from '@roofline/db';
+import { serviceMode } from '../connections/mode.ts';
 import type { Config } from '../config.ts';
 import { DirObjectStore } from './fakes/dir-object-store.ts';
 import { MemoryObjectStore } from './fakes/object-store.ts';
@@ -45,8 +46,10 @@ export class UnconfiguredObjectStore implements ObjectStore {
 
 export function createObjectStore(config: Config, pools: Pools): ObjectStore {
   void pools;
+  const mode = serviceMode(config, 'r2');
+  if (mode === 'real') return r2For(config) ?? new UnconfiguredObjectStore();
   // Demo mode: one directory shared by the API, the worker and the seed (in memory, each would have its own).
-  if (config.DEMO_MODE && config.DEMO_FILES_DIR) return new DirObjectStore(config.DEMO_FILES_DIR);
-  if (config.FAKE_PROVIDERS) return new MemoryObjectStore();
-  return r2For(config) ?? (config.NODE_ENV === 'production' ? new UnconfiguredObjectStore() : new MemoryObjectStore());
+  if (mode === 'demo') return config.DEMO_FILES_DIR ? new DirObjectStore(config.DEMO_FILES_DIR) : new MemoryObjectStore();
+  if (mode === 'fake') return new MemoryObjectStore();
+  return config.NODE_ENV === 'production' ? new UnconfiguredObjectStore() : new MemoryObjectStore();
 }

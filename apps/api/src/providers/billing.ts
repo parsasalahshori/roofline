@@ -1,6 +1,7 @@
 import type { Config } from '../config.ts';
 import { FakeBillingProvider } from './fakes/billing.ts';
 import { stripeFor } from './stripe.ts';
+import { serviceMode } from '../connections/mode.ts';
 
 export interface BillingProvider { readonly configured: boolean;
   /** True for the demo's stand-in: a checkout (or a plan change) finishes at once, with no page to pay on and no webhook to wait for. */
@@ -38,8 +39,9 @@ export class UnconfiguredBillingProvider implements BillingProvider {
   }
 }
 
-/** The billing provider the app uses: the fake under FAKE_PROVIDERS, else Stripe when configured. */
+/** The billing provider the app uses (serviceMode 'stripe'): Stripe when real, the fake for tests and the demo, else unconfigured. */
 export function createBillingProvider(config: Config): BillingProvider {
-  if (config.FAKE_PROVIDERS) return new FakeBillingProvider({ settlesAtOnce: true });
+  const mode = serviceMode(config, 'stripe');
+  if (mode === 'fake' || mode === 'demo') return new FakeBillingProvider({ settlesAtOnce: true });
   return stripeFor(config) ?? new UnconfiguredBillingProvider();
 }
