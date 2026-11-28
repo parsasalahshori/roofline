@@ -1,4 +1,6 @@
+import type { DemoEmailRail } from '@roofline/send-gate';
 import type { Config } from '../config.ts';
+import { currentDemoRail, emailAllowed } from '../messaging/demo-rail.ts';
 import type { BroadcastMail, BroadcastMailer } from './broadcast.ts';
 
 const POSTMARK_URL = 'https://api.postmarkapp.com/email';
@@ -14,14 +16,21 @@ export class PostmarkBroadcastMailer implements BroadcastMailer {
   private readonly token: string;
   private readonly stream: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly rail: DemoEmailRail | null | undefined;
 
-  constructor(opts: { token: string; stream: string; fetch?: typeof fetch }) {
+  /** `rail` is for tests: undefined follows the process's demo rail (messaging/demo-rail.ts), null switches it off. */
+  constructor(opts: { token: string; stream: string; fetch?: typeof fetch; rail?: DemoEmailRail | null }) {
+    this.rail = opts.rail;
     this.token = opts.token;
     this.stream = opts.stream;
     this.fetchImpl = opts.fetch ?? fetch;
   }
 
   async send(m: BroadcastMail): Promise<{ messageId: string }> {
+    // The demo safety rail, here as the last line for broadcast email (Storm): a made-up customer's address gets nothing.
+    if (!emailAllowed(this.rail === undefined ? currentDemoRail().emails : this.rail, m.to)) {
+      throw new Error('Postmark broadcast send held: demo contact.');
+    }
     const payload: Record<string, unknown> = {
       From: m.from,
       To: m.to,

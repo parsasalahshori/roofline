@@ -32,7 +32,9 @@ export function createBackground(deps: AppDeps, logError: (err: unknown, path: s
    * mail provider being up, and the person can ask for another.
    */
   function queueMail(msg: MailMessage, path: string): void {
-    background(path, () => deps.mailer.send(msg));
+    background(path, async () => {
+      await deps.mailer.send(msg);
+    });
   }
 
   return { background, queueMail };

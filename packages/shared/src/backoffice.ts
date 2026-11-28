@@ -302,7 +302,7 @@ export type OrderEvent = {
   note: string;
   /** Planned date shown to the customer for this stage (install date, ship date), when known. */
   plannedFor: string | null;
-  notified: { sms: 'sent' | 'skipped-no-consent' | 'off' | 'failed'; email: 'sent' | 'off' | 'failed' } | null;
+  notified: { sms: 'sent' | 'skipped-no-consent' | 'texting-unavailable' | 'off' | 'failed'; email: 'sent' | 'off' | 'failed' } | null;
 };
 
 /** GET /api/backoffice/orders (board) and /orders/:id. */

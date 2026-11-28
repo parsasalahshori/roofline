@@ -1,5 +1,19 @@
-export { decide, type GateDecision, type GateRequest } from './decide.ts';
-export { decideEmail, type EmailGateDecision, type EmailGateRequest } from './email.ts';
+export {
+  decide,
+  DEMO_CONTACT_TEXT_REASON,
+  DEMO_NUMBER_MISSING_REASON,
+  type DemoTextRail,
+  REGISTRATION_REASON,
+  type GateDecision,
+  type GateRequest,
+} from './decide.ts';
+export {
+  decideEmail,
+  DEMO_CONTACT_EMAIL_REASON,
+  type DemoEmailRail,
+  type EmailGateDecision,
+  type EmailGateRequest,
+} from './email.ts';
 export { nextAllowedTime } from './quiet-hours.ts';
 export { classifyInbound, type InboundKind, type InboundReading, looksLikeOptOut, readInbound } from './inbound.ts';
 export {

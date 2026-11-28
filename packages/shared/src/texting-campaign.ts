@@ -110,4 +110,9 @@ export type TextingView = {
   needsPaymentMethod: boolean;
   needsVerifiedEmail: boolean;
   hostedPolicyUrls: { privacy: string; terms: string };
+  /**
+   * A plain sentence when this server cannot register texting at all (Twilio is not connected), else null. The
+   * screen shows it instead of the form or a registration that would wait forever.
+   */
+  unavailable?: string | null;
 };
