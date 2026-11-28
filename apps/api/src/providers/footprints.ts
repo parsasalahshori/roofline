@@ -1,4 +1,5 @@
 import type { Ring } from '@roofline/shared';
+import { standInsOnly } from '../connections/mode.ts';
 import type { Config } from '../config.ts';
 import { FakeFootprintSource } from './fakes/footprints.ts';
 import { msFootprintsFor } from './ms-footprints.ts';
@@ -29,6 +30,7 @@ export class UnconfiguredFootprintSource implements FootprintSource {
 }
 
 export function createFootprintSource(config: Config): FootprintSource {
-  if (config.FAKE_PROVIDERS && !config.DEMO_REAL_FOOTPRINTS) return new FakeFootprintSource();
+  // No key: the demo and tests use the fake unless DEMO_REAL_FOOTPRINTS asks for the real outlines.
+  if (standInsOnly(config) && !config.DEMO_REAL_FOOTPRINTS) return new FakeFootprintSource();
   return msFootprintsFor(config) ?? new UnconfiguredFootprintSource();
 }

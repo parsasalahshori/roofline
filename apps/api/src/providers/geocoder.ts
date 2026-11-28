@@ -1,4 +1,5 @@
 import type { Config } from '../config.ts';
+import { serviceMode } from '../connections/mode.ts';
 import { DemoGeocoder, FakeGeocoder } from './fakes/geocoder.ts';
 import { geocodioFor } from './geocodio.ts';
 
@@ -41,8 +42,12 @@ export class UnconfiguredGeocoder implements Geocoder {
   }
 }
 
-/** The geocoder the app uses: the demo one in DEMO_MODE, the fake under FAKE_PROVIDERS, else the real one when configured. */
+/** The geocoder the app uses (serviceMode 'geocodio'): the demo one in DEMO_MODE, the fake for tests, else the real one when configured. */
 export function createGeocoder(config: Config): Geocoder {
+  const mode = serviceMode(config, 'geocodio');
+  if (mode === 'demo') return new DemoGeocoder();
+  if (mode === 'fake') return new FakeGeocoder();
+  if (mode === 'off') return new UnconfiguredGeocoder();
   if (config.DEMO_MODE) {
     // With a Geocodio key the demo looks typed addresses and a clicked roof's address up for real; bulk reverse
     // lookups (a storm's door routes, thousands of points) stay demo ones (free, fictional).
@@ -57,6 +62,5 @@ export function createGeocoder(config: Config): Geocoder {
       reverse: (point) => real.reverse(point),
     };
   }
-  if (config.FAKE_PROVIDERS) return new FakeGeocoder();
   return geocodioFor(config) ?? new UnconfiguredGeocoder();
 }

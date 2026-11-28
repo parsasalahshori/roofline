@@ -54,6 +54,7 @@ import { calendarRoutes } from './routes/calendar.ts';
 import { claimBoardRoutes, jobClaimRoutes } from './routes/claims.ts';
 import { agentValueRoutes } from './routes/agent-values.ts';
 import { blockedNumberRoutes } from './routes/blocked-numbers.ts';
+import { connectionsRoutes } from './connections/routes.ts';
 import { callRoutes } from './routes/calls.ts';
 import { companyRoutes } from './routes/company.ts';
 import { conversationRoutes } from './routes/conversations.ts';
@@ -443,6 +444,8 @@ export function createApp(deps: AppDeps, options: AppOptions = {}): Express {
   app.use('/api/front-desk', frontDeskRoutes(deps));
   app.use('/api/calls', callRoutes(deps));
   app.use('/api/blocked-numbers', blockedNumberRoutes(deps));
+  // Every outside service's state and live test (connections/), owner only.
+  app.use('/api/connections', connectionsRoutes(deps));
   // Demo mode only: the presenter's simulate buttons (signed in, owner or office).
   if (config.DEMO_MODE) app.use('/api/demo', demoRoutes(deps));
 
