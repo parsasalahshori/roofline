@@ -646,8 +646,9 @@ const ConfigSchema = z
   })
   .transform(({ HOST, BILLING_PLANS_FILE, RELAY_PUBLIC_URL, RELAY_TOKEN_SECRET, PROPOSAL_LINK_BASE_URL, STORM_MAIL_FROM, ...cfg }) => ({
     ...cfg,
-    // Demo mode never asks the weather service. Its seams follow connections/mode.ts (key present = real).
-    ...(cfg.DEMO_MODE ? { WEATHER_DISABLED: true } : {}),
+    // The weather service (NWS) needs no key, so the demo asks it for real; only the all-stand-in demo stack (DEMO_MODE
+    // with FAKE_PROVIDERS, used by end-to-end tests) never does. Other seams follow connections/mode.ts.
+    ...(cfg.DEMO_MODE && cfg.FAKE_PROVIDERS ? { WEATHER_DISABLED: true } : {}),
     // D1 Front Desk
     RELAY_PUBLIC_URL: (RELAY_PUBLIC_URL ?? `${cfg.PUBLIC_BASE_URL.replace(/^http/, 'ws')}/relay`).replace(/\/+$/, ''),
     RELAY_TOKEN_SECRET:

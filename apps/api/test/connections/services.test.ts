@@ -335,7 +335,8 @@ describe('the whole list', () => {
     const state = Object.fromEntries(res.services.map((s) => [s.id, s.state]));
     expect(state).toMatchObject({ geocodio: 'connected', maptiler: 'connected', google_maps: 'connected' });
     for (const id of KEYED.filter((s) => !['geocodio', 'maptiler', 'google_maps'].includes(s))) expect(state[id]).toBe('not_set');
-    expect(state['weather']).toBe('not_set');
+    // The weather service needs no key: in the demo it is asked for real, so it counts as connected.
+    expect(state['weather']).toBe('connected');
     expect(state['hail_feed']).toBe('not_set');
     const twilio = res.services.find((s) => s.id === 'twilio')!;
     expect(twilio.ownerSteps.find((s) => s.id === 'demo_number')).toMatchObject({ done: false });
