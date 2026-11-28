@@ -204,6 +204,8 @@ export type BillingView = {
   planKey: string | null;
   planName: string | null;
   trialEndsAt: string | null;
+  /** True when billing runs on a real payment provider (Stripe keys set). False: choosing a plan will be refused with a sentence. */
+  configured: boolean;
   hasPaymentMethod: boolean;
   canOpenPortal: boolean;
   periodStart: string;

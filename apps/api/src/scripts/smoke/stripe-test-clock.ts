@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Stripe from 'stripe';
 import { METER_EVENT_NAME, priceLookupKeys } from '@roofline/shared';
 import { loadConfigOrExit } from '../../deps.ts';
+import { STRIPE_API_VERSION } from '../../providers/stripe.ts';
 import { SmokeRefused, assertStripeTestKey } from './guards.ts';
 
 /*
@@ -57,7 +58,7 @@ export async function main(
     return 1;
   }
 
-  const stripe = new Stripe(key, { httpClient: Stripe.createFetchHttpClient(fetch), maxNetworkRetries: 2 });
+  const stripe = new Stripe(key, { apiVersion: STRIPE_API_VERSION, httpClient: Stripe.createFetchHttpClient(fetch), maxNetworkRetries: 2 });
 
   try {
     io.log('1. Creating a test clock and a customer on it.');

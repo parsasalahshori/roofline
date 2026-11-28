@@ -4,6 +4,7 @@ import { applyBillingEvent, companyIdForStripeCustomer } from '@roofline/db/syst
 import type { AppDeps } from '../app.ts';
 import { billingUpdateFor } from '../billing/stripe-events.ts';
 import { StripeSignatureError, verifyStripeSignature } from '../billing/stripe-signature.ts';
+import { reportServiceError } from '../connections/registry.ts';
 import { systemContext } from '../permissions.ts';
 
 /** What the hook says when no webhook secret is configured yet (billing is not set up). */
@@ -31,6 +32,7 @@ export function stripeHooks(deps: AppDeps): Router {
     try {
       const secret = deps.config.STRIPE_WEBHOOK_SECRET;
       if (!secret) {
+        reportServiceError('stripe', 'A Stripe webhook arrived but STRIPE_WEBHOOK_SECRET is not set, so it was refused. Paste the endpoint signing secret.');
         res.status(503).json({ error: NOT_SET_UP });
         return;
       }

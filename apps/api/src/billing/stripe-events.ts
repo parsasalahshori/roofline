@@ -96,6 +96,15 @@ function subscriptionUpdate(object: Obj): BillingUpdate['set'] {
   return set;
 }
 
+/** The events `billingUpdateFor` acts on: the five a webhook endpoint in Stripe must send. */
+export const STRIPE_WEBHOOK_EVENTS = [
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.payment_failed',
+  'invoice.paid',
+] as const;
+
 export function billingUpdateFor(event: StripeEventLike): BillingUpdate | null {
   const object = event.data.object;
   const customerId = str(object.customer);

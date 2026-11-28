@@ -134,6 +134,7 @@ describe('Plans', () => {
     planKey: null,
     planName: null,
     trialEndsAt: null,
+    configured: true,
     hasPaymentMethod: false,
     canOpenPortal: false,
     periodStart: '2026-11-01T00:00:00.000Z',
