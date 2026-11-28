@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { isServiceId, type ServiceId } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
 import { AppError } from '../errors.ts';
+import { carrierRegistrationStep } from '../account/texting/connection-step.ts';
 import { requireCapability } from '../permissions.ts';
 import { ConnectionTestUnavailableError, describeConnections, testConnection } from './registry.ts';
 
@@ -17,8 +18,15 @@ export function connectionsRoutes(deps: AppDeps): Router {
   const router = Router();
   const lastTestAt = new Map<ServiceId, number>();
 
-  router.get('/', requireCapability('company_admin'), async (_req, res) => {
-    res.json(await describeConnections(deps));
+  router.get('/', requireCapability('company_admin'), async (req, res) => {
+    const view = await describeConnections(deps);
+    // The carrier-registration step depends on the signed-in company's texting registration (only the database knows).
+    const twilio = view.services.find((s) => s.id === 'twilio');
+    if (twilio) {
+      const step = await carrierRegistrationStep(deps.pools, req.ctx.companyId);
+      twilio.ownerSteps = twilio.ownerSteps.map((s) => (s.id === 'carrier_registration' ? step : s));
+    }
+    res.json(view);
   });
 
   router.post('/:id/test', requireCapability('company_admin'), async (req, res) => {
