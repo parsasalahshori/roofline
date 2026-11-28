@@ -19,11 +19,12 @@ import {
   type TenantContext,
   withTenant,
 } from '@roofline/db';
-import { companyIdForMessagingService, companyIdForNumber, signingTokenFor } from '@roofline/db/system';
+import { companyIdForMessagingService, companyIdForNumber, findCompanyBySlug, signingTokenFor } from '@roofline/db/system';
 import { type InboundReading, looksLikeOptOut, readInbound } from '@roofline/send-gate';
 import { onClaimsReply } from '../agents/claims/replies.ts';
 import type { AppDeps } from '../app.ts';
 import { queueFrontDeskText } from '../front-desk/texts.ts';
+import { DEMO_COMPANY_SLUG } from '../messaging/demo-rail.ts';
 import { onStormFormYes, onStormReply } from '../storm/replies.ts';
 
 /*
@@ -200,20 +201,40 @@ const systemCtx = (companyId: string): TenantContext => ({ companyId, userId: nu
  * token (else TWILIO_AUTH_TOKEN). Answers 403 itself and returns null; otherwise the company's id.
  * A request with no signature (or an empty one) is refused before the token lookup, so it costs no query.
  */
-export async function checkSignature(deps: AppDeps, req: Request, res: Response, companyId: string): Promise<string | null> {
+export async function checkSignature(
+  deps: AppDeps,
+  req: Request,
+  res: Response,
+  companyId: string,
+  options?: { mainToken?: boolean },
+): Promise<string | null> {
   const signature = req.get('X-Twilio-Signature');
   if (signature === undefined || signature === '') {
     res.status(403).end();
     return null;
   }
   const { system } = deps.pools;
-  const token = await signingTokenFor(system, companyId, deps.config.TWILIO_AUTH_TOKEN, deps.config.ENCRYPTION_KEY);
+  // The demo test number lives on the main account, so its requests are signed with the main token (never the demo company's made-up subaccount one).
+  const token =
+    options?.mainToken === true
+      ? (deps.config.TWILIO_AUTH_TOKEN ?? null)
+      : await signingTokenFor(system, companyId, deps.config.TWILIO_AUTH_TOKEN, deps.config.ENCRYPTION_KEY);
   const url = deps.config.PUBLIC_BASE_URL + req.originalUrl;
   if (token === null || !twilio.validateRequest(token, signature, url, req.body ?? {})) {
     res.status(403).end();
     return null;
   }
   return companyId;
+}
+
+/**
+ * The demo company's id when `number` is DEMO_TWILIO_NUMBER, the demo test sender's number (DEMO_MODE only;
+ * texts to it and its delivery reports belong to the seeded demo company); else null.
+ */
+export async function demoCompanyForNumber(deps: AppDeps, number: string | undefined): Promise<string | null> {
+  const demoNumber = deps.config.DEMO_TWILIO_NUMBER;
+  if (!deps.config.DEMO_MODE || demoNumber === undefined || number !== demoNumber) return null;
+  return (await findCompanyBySlug(deps.pools.system, DEMO_COMPANY_SLUG))?.id ?? null;
 }
 
 /**
@@ -231,6 +252,8 @@ async function verify(
 ): Promise<string | null> {
   const { system } = deps.pools;
   const number = field(req, numberField);
+  const demoCompanyId = await demoCompanyForNumber(deps, number);
+  if (demoCompanyId !== null) return checkSignature(deps, req, res, demoCompanyId, { mainToken: true });
   const companyId = number !== undefined && E164.test(number) ? await companyIdForNumber(system, number, options) : null;
   if (companyId === null) {
     res.status(404).end();
@@ -248,6 +271,8 @@ async function verify(
 async function routeStatus(deps: AppDeps, req: Request, res: Response): Promise<string | null> {
   const { system } = deps.pools;
   const from = field(req, 'From');
+  const demoCompanyId = await demoCompanyForNumber(deps, from);
+  if (demoCompanyId !== null) return checkSignature(deps, req, res, demoCompanyId, { mainToken: true });
   let companyId = from !== undefined && E164.test(from) ? await companyIdForNumber(system, from, { includeInactive: true }) : null;
   if (companyId === null) {
     const serviceSid = field(req, 'MessagingServiceSid');

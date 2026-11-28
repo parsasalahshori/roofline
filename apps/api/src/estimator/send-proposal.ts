@@ -10,6 +10,7 @@ import {
   lockProposalForSend,
   mintProposalLink,
   setProposalStatus,
+  stepTextReason,
   withTenant,
   type TenantContext,
 } from '@roofline/db';
@@ -17,6 +18,7 @@ import { stepTypes, TIERS, type ProposalView, type Tier } from '@roofline/shared
 import type { Config } from '../config.ts';
 import type { AppDeps } from '../app.ts';
 import { AppError, MESSAGES } from '../errors.ts';
+import { emailInsteadOfText, textingUnreachable } from '../messaging/email-fallback.ts';
 import { sendOneText } from '../messaging/send-batch.ts';
 import { createTask } from '../tasks/service.ts';
 import type { StepHandler, StepOutcome } from '../tasks/runner.ts';
@@ -183,10 +185,26 @@ export const sendProposalStep: StepHandler = async (deps, ctx, step): Promise<St
   if (outcome === 'scheduled') return { status: 'running', result: { scheduled: 1 } };
   if (outcome === 'refused') throw new Error(REFUSED);
 
+  // Texting cannot reach this customer (not connected, not registered, or the demo rail): send the same message by email.
+  let emailNote = '';
+  if (outcome === 'blocked') {
+    const why = await withTenant(deps.pools, ctx, (tx) => stepTextReason(tx, ctx, step.id, payload.customerId));
+    if (textingUnreachable(why)) {
+      const company = (await withTenant(deps.pools, ctx, (tx) => getCompanyName(tx, ctx))) ?? '';
+      const sent = await emailInsteadOfText(deps, ctx, payload.customerId, { subject: `Your roof proposal from ${company}`, text: prepared.text });
+      if (sent.kind === 'emailed') {
+        await withTenant(deps.pools, ctx, (tx) => settleSentProposal(tx, ctx, payload.proposalId, deps.clock.now()));
+        return { status: 'done', result: { sent: 1, emailed: 1 } };
+      }
+      emailNote = ` ${sent.reason}`;
+    }
+  }
+
   // blocked or failed: the text did not go out, so the proposal is a draft again, with the reason.
-  const errorPlain = await withTenant(deps.pools, ctx, (tx) =>
+  const settled = await withTenant(deps.pools, ctx, (tx) =>
     settleUnsentProposal(tx, ctx, { proposalId: payload.proposalId, stepId: step.id, customerId: payload.customerId, blocked: outcome === 'blocked' }, deps.clock.now()),
   );
+  const errorPlain = `${settled}${emailNote}`;
   if (outcome === 'blocked') return { status: 'needs_attention', result: { sent: 0, blocked: 1 }, errorPlain };
   return { status: 'needs_attention', result: { sent: 0, failed: 1 }, errorPlain };
 };

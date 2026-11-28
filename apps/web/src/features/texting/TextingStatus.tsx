@@ -10,6 +10,23 @@ function formatSentDate(iso: string): string {
 
 /** The waiting / approved line: the registration's state as a tag at the right of the title, and the news under it. */
 export function TextingStatus({ view }: { view: TextingView }) {
+  // Twilio is not connected on this server: say so, rather than "waiting" on carriers that were never asked.
+  if (typeof view.unavailable === 'string' && view.state !== 'approved') {
+    return (
+      <Panel
+        title={texting.statusTitle}
+        actions={
+          <Tag tone="warn" icon="alert">
+            {texting.statusTags.unavailable}
+          </Tag>
+        }
+      >
+        <p className={styles.line} role="status">
+          {view.unavailable}
+        </p>
+      </Panel>
+    );
+  }
   if (view.state === 'waiting') {
     return (
       <Panel
