@@ -2,6 +2,8 @@ import type { ServiceId } from '@roofline/shared';
 import type { Config } from '../config.ts';
 import { oauthLiveTest } from '../calendar/oauth-probe.ts';
 import { stripeReadiness } from '../billing/stripe-live.ts';
+import { probeEagleViewToken } from '../providers/eagleview/http.ts';
+import { appSecretProof } from '../providers/meta/http.ts';
 import { R2ObjectStore } from '../providers/r2.ts';
 
 /*
@@ -128,6 +130,66 @@ const r2: LiveTest = async (config, fetchImpl) => {
   return { ok: true, message: 'A test file was stored, read back and deleted.' };
 };
 
+/** Token request only: no order and no price. Shows EagleView's own words when it refuses. */
+const eagleview: LiveTest = async (config, fetchImpl) => {
+  const env = config.EAGLEVIEW_ENV;
+  const r = await probeEagleViewToken({ clientId: config.EAGLEVIEW_CLIENT_ID ?? '', clientSecret: config.EAGLEVIEW_CLIENT_SECRET ?? '', env, fetch: fetchImpl });
+  if (!r.ok) return { ok: false, message: `EagleView refused the ${env} key (${r.status}): ${r.reason}` };
+  const off = config.EAGLEVIEW_PRODUCT_ID > 0 ? '' : ' Exact reports stay off until EAGLEVIEW_PRODUCT_ID is set.';
+  return { ok: true, message: `EagleView gave a token for the ${env} key.${off} No order was placed.` };
+};
+
+/** Read-only: the business, then the Facebook Page when one is set. */
+const metaAds: LiveTest = async (config, fetchImpl) => {
+  const token = config.META_SYSTEM_USER_TOKEN ?? '';
+  const proof = appSecretProof(token, config.META_APP_SECRET ?? '');
+  const get = async (node: string, fields: string): Promise<Response> =>
+    fetchImpl(
+      `https://graph.facebook.com/${config.META_GRAPH_VERSION}/${encodeURIComponent(node)}?fields=${fields}&access_token=${encodeURIComponent(token)}&appsecret_proof=${proof}`,
+    );
+  const res = await get(config.META_BUSINESS_ID ?? '', 'id,name,verification_status');
+  if (!res.ok) return refusal('Meta', res);
+  const biz = (await res.json().catch(() => ({}))) as { name?: string; verification_status?: string };
+  const verified = biz.verification_status === undefined ? null : biz.verification_status === 'verified';
+  const stepsDone: Record<string, boolean | null> = { business_verification: verified };
+  let pageNote = ' No Facebook Page id is set yet (META_PAGE_ID), so campaigns cannot be created.';
+  if (config.META_PAGE_ID) {
+    const page = await get(config.META_PAGE_ID, 'id,name');
+    if (!page.ok) return { ok: false, message: `The business answers, but the Page could not be read. ${(await refusal('Meta', page)).message}`, stepsDone };
+    stepsDone['page_access'] = true;
+    pageNote = ' The Facebook Page can be read.';
+  }
+  return { ok: true, message: `The token works for the business${biz.name ? ` ${biz.name}` : ''}.${pageNote}`, stepsDone };
+};
+
+/** Refresh the sign-in, then list the accounts it can reach (a read; nothing is created or changed). */
+const googleAds: LiveTest = async (config, fetchImpl) => {
+  const tokenRes = await fetchImpl('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: config.GOOGLE_ADS_CLIENT_ID ?? '',
+      client_secret: config.GOOGLE_ADS_CLIENT_SECRET ?? '',
+      refresh_token: config.GOOGLE_ADS_REFRESH_TOKEN ?? '',
+    }).toString(),
+  });
+  if (!tokenRes.ok) {
+    const body = (await tokenRes.json().catch(() => ({}))) as { error?: string; error_description?: string };
+    const why = [body.error, body.error_description].filter(Boolean).join(': ') || tokenRes.statusText || 'no reason given';
+    return { ok: false, message: `Google refused the sign-in (${tokenRes.status}): ${why}` };
+  }
+  const access = ((await tokenRes.json().catch(() => ({}))) as { access_token?: string }).access_token;
+  if (!access) return { ok: false, message: 'Google answered the sign-in without a token.' };
+  const res = await fetchImpl(`https://googleads.googleapis.com/${config.GOOGLE_ADS_API_VERSION}/customers:listAccessibleCustomers`, {
+    headers: { authorization: `Bearer ${access}`, 'developer-token': config.GOOGLE_ADS_DEVELOPER_TOKEN ?? '' },
+  });
+  if (!res.ok) return refusal('Google Ads', res);
+  const body = (await res.json().catch(() => ({}))) as { resourceNames?: unknown[] };
+  const n = Array.isArray(body.resourceNames) ? body.resourceNames.length : 0;
+  return { ok: true, message: `The sign-in and developer token work (${n} ad account${n === 1 ? '' : 's'} reachable).` };
+};
+
 /** The live tests, by service. Later tracks add theirs here (EagleView token fetch, ads account info, ...). */
 export const LIVE_TESTS: Partial<Record<ServiceId, LiveTest>> = {
   anthropic,
@@ -139,4 +201,7 @@ export const LIVE_TESTS: Partial<Record<ServiceId, LiveTest>> = {
   geocodio,
   google_maps: googleMaps,
   r2,
+  eagleview,
+  meta_ads: metaAds,
+  google_ads: googleAds,
 };

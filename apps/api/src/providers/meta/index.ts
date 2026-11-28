@@ -6,6 +6,10 @@ import { createMetaHttp, type MetaHttp } from './http.ts';
 import { verifyAccess } from './link.ts';
 import { metaStats } from './report.ts';
 
+/** Shown when ads are real but no Facebook Page id is set (META_PAGE_ID). */
+export const META_PAGE_MISSING =
+  'Facebook ads need a Facebook Page to run as. Paste its id as META_PAGE_ID in the key file, then try again.';
+
 /**
  * The real Meta adapter, or null when any META_* setting is missing. `fetchImpl` exists so that
  * tests can inject a fake network; production passes nothing and gets the global fetch.
@@ -35,13 +39,19 @@ export function metaAdsFor(config: Config, fetchImpl?: typeof fetch): AdsMeta | 
     return systemUser;
   };
 
+  const pageId = config.META_PAGE_ID;
   return {
     configured: true,
     businessId: META_BUSINESS_ID,
+    setupProblem: () => (pageId ? null : META_PAGE_MISSING),
     verifyAccess: async (adAccountId) => verifyAccess(http, adAccountId, await systemUserId()),
     findCampaign: (adAccountId, nameTag) => findCampaign(http, adAccountId, nameTag),
-    createCampaign: (c) => createCampaign(http, c),
-    setStatus: (adAccountId, campaignId, s) => setStatus(http, adAccountId, campaignId, s),
+    createCampaign: (c) => createCampaign(http, c, pageId),
+    // DEMO_MODE (plan D3): the demo's made-up storms must never spend real money, so a campaign stays PAUSED.
+    setStatus: async (adAccountId, campaignId, s) => {
+      if (config.DEMO_MODE && s === 'active') return;
+      await setStatus(http, adAccountId, campaignId, s);
+    },
     stats: (adAccountId, campaignId) => metaStats(http, adAccountId, campaignId),
   };
 }

@@ -1,8 +1,12 @@
+import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import type { Config } from '../config.ts';
 import type { AdImageRenderer } from './ad-image.ts';
 
 const SIZE = 1080;
+/** Inter Bold (SIL OFL 1.1, see fonts/Inter-OFL.txt), loaded by path so cards never depend on system fonts. */
+export const CARD_FONT_FILE = fileURLToPath(new URL('./fonts/Inter-Bold.ttf', import.meta.url));
+const CARD_FONT_FAMILY = 'Inter';
 const MAX_NAME_CHARS = 60;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const FALLBACK_COLOR = '#1d4ed8';
@@ -59,8 +63,8 @@ export function cardSvg(input: { companyName: string; line: string; colorHex: st
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">
 <rect width="${SIZE}" height="${SIZE}" fill="${color}"/>
 <rect y="${SIZE - 220}" width="${SIZE}" height="220" fill="#ffffff" fill-opacity="0.18"/>
-<text text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="${fontSize}" fill="#ffffff">${nameTspans}</text>
-<text text-anchor="middle" font-family="sans-serif" font-size="52" fill="#ffffff">${subTspans}</text>
+<text text-anchor="middle" font-family="Inter" font-weight="700" font-size="${fontSize}" fill="#ffffff">${nameTspans}</text>
+<text text-anchor="middle" font-family="Inter" font-weight="700" font-size="52" fill="#ffffff">${subTspans}</text>
 </svg>`;
 }
 
@@ -71,7 +75,7 @@ export function resvgCardFor(_config: Config): AdImageRenderer {
     async card(input): Promise<Uint8Array> {
       const resvg = new Resvg(cardSvg(input), {
         fitTo: { mode: 'width', value: SIZE },
-        font: { loadSystemFonts: true, defaultFontFamily: 'sans-serif' },
+        font: { loadSystemFonts: false, fontFiles: [CARD_FONT_FILE], defaultFontFamily: CARD_FONT_FAMILY },
       });
       return new Uint8Array(resvg.render().asPng());
     },

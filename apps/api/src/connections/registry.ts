@@ -67,11 +67,15 @@ export function reportServiceOk(id: ServiceId): void {
   healthOf(id).lastOkSeq = seq;
 }
 
+/** Settings whose value is a plain word (sandbox, production), not a secret: messages may say it. */
+const NOT_SECRET: ReadonlySet<string> = new Set(['EAGLEVIEW_ENV']);
+
 /** Any configured value that appears in a message is replaced, so a provider that echoes a key never leaks it. */
 function hideValues(config: Config, message: string): string {
   let out = message;
   for (const service of SERVICES) {
     for (const s of service.settings) {
+      if (NOT_SECRET.has(s.name)) continue;
       const value = (config as unknown as Record<string, unknown>)[s.name];
       if (typeof value === 'string' && value.length >= 6 && out.includes(value)) out = out.split(value).join('[hidden]');
     }
@@ -90,18 +94,24 @@ function modeOf(config: Config, def: ServiceDef): ServiceMode {
 
 const MINUTE_MS = 60_000;
 
-/** The keyless rows: weather is on or off; the hail feed is fresh or not (the storm banner's rule, HAIL_STALE_MINUTES). */
-async function keylessState(deps: RegistryDeps, def: ServiceDef, now: Date): Promise<{ state: ConnectionState; error: string | null }> {
+/**
+ * The keyless rows: weather is on or off; the hail feed is connected when data arrived within HAIL_STALE_MINUTES (the
+ * storm banner's rule) and otherwise not set: the fix is running the worker, which is an owner step.
+ */
+async function keylessState(
+  deps: RegistryDeps,
+  def: ServiceDef,
+  now: Date,
+): Promise<{ state: ConnectionState; error: string | null; stepsDone?: Record<string, boolean | null> }> {
   const { config } = deps;
   if (def.id === 'weather') return { state: config.WEATHER_DISABLED ? 'not_set' : 'connected', error: null };
   if (config.DEMO_MODE || config.FAKE_PROVIDERS) return { state: 'not_set', error: null };
   if (!deps.pools) return { state: 'not_set', error: null };
   try {
     const newest = await newestHailAt(deps.pools);
-    if (newest === null) return { state: 'refused', error: 'No hail data has arrived yet. Is the hail worker running?' };
-    const minutes = Math.round((now.getTime() - newest.getTime()) / MINUTE_MS);
-    if (minutes > config.HAIL_STALE_MINUTES) return { state: 'refused', error: `The newest hail data is ${minutes} minutes old. Is the hail worker running?` };
-    return { state: 'connected', error: null };
+    const minutes = newest === null ? null : Math.round((now.getTime() - newest.getTime()) / MINUTE_MS);
+    if (minutes === null || minutes > config.HAIL_STALE_MINUTES) return { state: 'not_set', error: null, stepsDone: { worker: false } };
+    return { state: 'connected', error: null, stepsDone: { worker: true } };
   } catch (err) {
     return { state: 'refused', error: `Could not read the hail data: ${describeErrorForLog(err)}` };
   }
@@ -121,9 +131,11 @@ async function describeOne(deps: RegistryDeps, def: ServiceDef, now: Date): Prom
   let lastError = h.lastError && h.lastError.seq > h.lastOkSeq ? { at: h.lastError.at.toISOString(), message: h.lastError.message } : null;
 
   let state: ConnectionState;
+  let stepsFromState: Record<string, boolean | null> = {};
   if (def.settings.length === 0) {
     const keyless = await keylessState(deps, def, now);
     state = keyless.state;
+    stepsFromState = keyless.stepsDone ?? {};
     if (keyless.error) lastError = { at: now.toISOString(), message: keyless.error };
     else if (lastError && state === 'connected') state = 'refused';
   } else if (missing.length === required.length && required.length > 0) {
@@ -143,7 +155,7 @@ async function describeOne(deps: RegistryDeps, def: ServiceDef, now: Date): Prom
     settings,
     missing,
     ownerSteps: def.ownerSteps(config).map((st) => {
-      const seen = h.stepsDone[st.id];
+      const seen = h.stepsDone[st.id] ?? stepsFromState[st.id];
       return seen === undefined || seen === null ? st : { ...st, done: seen };
     }),
     lastError,

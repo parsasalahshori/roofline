@@ -4,6 +4,7 @@ import type { StepRow } from '@roofline/db';
 import { insertOmahaStorm, type Query } from '@roofline/db/testing';
 import { AdPlatformError } from '../src/providers/ads-google.ts';
 import { companyOriginFor } from '../src/public/storm-requests.ts';
+import { META_PAGE_MISSING } from '../src/providers/meta/index.ts';
 import { createAdCampaignHandler, NO_LANDING_PAGES, NOT_APPROVED, NOT_USD } from '../src/storm/ad-campaign.ts';
 import { Actors } from './crm-helpers.ts';
 import { makeTestApp, type TestApp } from './helpers.ts';
@@ -180,6 +181,20 @@ describe('create_ad_campaign', () => {
     expect(c.status).toBe('active');
     const files = await q(`select id from stored_files where company_id = $1 and kind = 'ad_image'`, [companyA()]);
     expect(files.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test('real Meta with no Facebook Page id: a plain sentence, no row and no platform call', async () => {
+    const adsMeta = t.deps.adsMeta as unknown as { setupProblem?: () => string | null };
+    adsMeta.setupProblem = () => META_PAGE_MISSING;
+    try {
+      const step = await makeStep('meta');
+      const outcome = await run(step);
+      expect(outcome).toMatchObject({ status: 'needs_attention', errorPlain: META_PAGE_MISSING });
+      expect(t.adsMeta.campaigns.size).toBe(0);
+      expect(await q(`select id from ad_campaigns where company_id = $1 and step_id = $2`, [companyA(), step.id])).toHaveLength(0);
+    } finally {
+      delete adsMeta.setupProblem;
+    }
   });
 
   test('a retry after a lost create response adopts the campaign instead of creating a second', async () => {

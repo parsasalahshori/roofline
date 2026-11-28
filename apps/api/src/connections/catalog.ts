@@ -2,6 +2,7 @@ import type { OwnerStep, ServiceId } from '@roofline/shared';
 import { STRIPE_WEBHOOK_EVENTS } from '../billing/stripe-events.ts';
 import { calendarReturnAddress, googleSignInOrigin } from '../calendar/oauth-probe.ts';
 import type { Config } from '../config.ts';
+import { COST_KEYS, DELIVERY_PRODUCT_ID, PRICE_KEYS } from '../providers/eagleview/orders.ts';
 
 /*
  * Every outside service the app uses: the setting names it needs, what it powers and the steps only the owner can
@@ -77,7 +78,7 @@ function publicAddressSet(config: Config): boolean {
 
 const publicAddressStep = (config: Config, what: string): OwnerStep => ({
   id: 'public_address',
-  text: `Give the app a public address (a tunnel for the local demo, or the hosted site) and set PUBLIC_BASE_URL to it, so ${what} can reach it. This computer\'s own address cannot be reached from outside: start a tunnel and paste its address as PUBLIC_BASE_URL (and, for calls, as RELAY_PUBLIC_URL with wss://).`,
+  text: `Give the app a public address (a tunnel for the local demo, or the hosted site) and set PUBLIC_BASE_URL to it, so ${what} can reach it. This computer's own address cannot be reached from outside: start a tunnel and paste its address as PUBLIC_BASE_URL (and, for calls, as RELAY_PUBLIC_URL with wss://).`,
   done: publicAddressSet(config),
 });
 
@@ -215,9 +216,25 @@ export const SERVICES: readonly ServiceDef[] = [
     ],
     ownerSteps: (config) => [
       step('agreement', 'Sign the EagleView partner agreement.'),
-      step('product_id', 'Get the product id to order from EagleView and paste it as EAGLEVIEW_PRODUCT_ID.', config.EAGLEVIEW_PRODUCT_ID > 0),
+      step(
+        'product_id',
+        'Get the product number to order from EagleView and paste it as EAGLEVIEW_PRODUCT_ID. It stays 0 until then, and exact reports stay off: the app never orders without it.',
+        config.EAGLEVIEW_PRODUCT_ID > 0,
+      ),
+      step(
+        'environment',
+        `EAGLEVIEW_ENV says which key pair this is: sandbox (the default, test keys) or production (real, paid keys). It is ${config.EAGLEVIEW_ENV} now. Set it to match the key you pasted: a production key with sandbox is refused by EagleView. The demo only ever orders in sandbox.`,
+      ),
+      step(
+        'delivery_product',
+        `Confirm at onboarding: the delivery product number the app orders with is ${DELIVERY_PRODUCT_ID} (providers/eagleview/orders.ts, DELIVERY_PRODUCT_ID). Ask EagleView whether it matches their catalogue.`,
+      ),
+      step(
+        'price_fields',
+        `Confirm at onboarding: the app reads a quote from the field named ${PRICE_KEYS.join(' or ')} and the final cost from ${COST_KEYS.join(', ')} in EagleView's answers (providers/eagleview/orders.ts). If EagleView names them differently, exact reports will say they cannot read a price.`,
+      ),
     ],
-    testable: false,
+    testable: true,
   },
   {
     id: 'r2',
@@ -229,7 +246,15 @@ export const SERVICES: readonly ServiceDef[] = [
       { name: 'R2_SECRET_ACCESS_KEY', required: true },
       { name: 'R2_BUCKET', required: true },
     ],
-    ownerSteps: () => [step('bucket', 'Create a private R2 bucket in Cloudflare and an access key for it.')],
+    ownerSteps: (config) => {
+      const set = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'].every((n) => settingPresent(config, n));
+      return [
+        step('bucket', 'Create a private R2 bucket in Cloudflare and an access key for it.', set ? true : null),
+        ...(!set && !config.DEMO_MODE
+          ? [step('files_lost', 'Until R2 is set up, files are held in memory and are lost on every restart: signed proposals, recordings and photos.', false)]
+          : []),
+      ];
+    },
     testable: true,
   },
   {
@@ -243,8 +268,11 @@ export const SERVICES: readonly ServiceDef[] = [
       { name: 'GOOGLE_ADS_CLIENT_SECRET', required: true },
       { name: 'GOOGLE_ADS_REFRESH_TOKEN', required: true },
     ],
-    ownerSteps: () => [step('developer_token', 'Get the Google Ads developer token approved.')],
-    testable: false,
+    ownerSteps: () => [
+      step('developer_token', 'Get the Google Ads developer token approved. Until it is approved for Basic access, Google only lets it reach test accounts and refuses real ones.'),
+      step('manager_link', 'Each company links its own Google Ads account to your manager account from Settings, Connections.'),
+    ],
+    testable: true,
   },
   {
     id: 'meta_ads',
@@ -259,9 +287,11 @@ export const SERVICES: readonly ServiceDef[] = [
     ],
     ownerSteps: (config) => [
       step('business_verification', 'Finish Meta business verification.'),
-      step('page', 'Have a Facebook Page and paste its id as META_PAGE_ID.', settingPresent(config, 'META_PAGE_ID')),
+      step('page', 'Have a Facebook Page and paste its id as META_PAGE_ID. Every ad runs as that Page; without it the app refuses to create a Facebook campaign.', settingPresent(config, 'META_PAGE_ID')),
+      step('page_access', 'Give the system user access to that Page (Business settings, Pages, Add people), so the ad can be posted as the Page.'),
+      step('ad_accounts', 'Share each ad account with your business, as the app asks of each company in Settings, Connections.'),
     ],
-    testable: false,
+    testable: true,
   },
   {
     id: 'turnstile',
@@ -312,7 +342,12 @@ export const SERVICES: readonly ServiceDef[] = [
     label: 'Hail feed',
     powers: ['Storm Scout sees new hail'],
     settings: [],
-    ownerSteps: () => [step('worker', 'Run the hail worker (services/hail) beside the app.')],
+    ownerSteps: () => [
+      step(
+        'worker',
+        'Run the hail worker (services/hail) with HAIL_DATABASE_URL set to the app_hail login. Steps: services/hail/README.md, section "Render setup".',
+      ),
+    ],
     testable: false,
   },
   {
