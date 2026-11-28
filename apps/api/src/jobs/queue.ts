@@ -25,6 +25,7 @@ export const JOB_NAMES = [
   'scheduler-agenda',
   'scheduler-weather',
   'followup-daily',
+  'estimator-auto-draft',
   // G1 Task 8
   'claims-reply',
   // G1 Task 12

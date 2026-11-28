@@ -1,9 +1,34 @@
 import { type TenantContext, zoneDayAfter, zoneDayStart } from '@roofline/db';
 import { claimsGuard, guardSentence } from '@roofline/shared';
+import type { Config } from '../config.ts';
+import { serviceMode } from '../connections/mode.ts';
 import { localParts } from './schedule.ts';
 
 /** The one "written from a template" phrase; the first part of every summary that used a template. */
 export const FROM_TEMPLATE = 'Written from a template';
+
+/**
+ * The reason a model call failed, in a few plain words (from the message of the LlmUnavailableError the provider
+ * threw: "Claude request failed (400: ...)" or "Draft returned an unusable answer."). Used for the template line.
+ */
+export function modelFailureReason(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const inner = /^Claude request failed \((.*)\)$/.exec(message);
+  return (inner?.[1] ?? message).replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+
+/**
+ * The one sentence for a task whose text came from a template (replaces the bare "Written from a template").
+ * - The model is not set up: says to add the Anthropic key (one line, once per task).
+ * - The model is set up and a call failed: says why, in the service's own words.
+ * - The model is set up, answered, but its text failed our checks: says so.
+ */
+export function templateSummary(config: Config, failures: readonly string[] = []): string {
+  if (serviceMode(config, 'anthropic') !== 'real') return `${FROM_TEMPLATE}: add the Anthropic key to get written messages`;
+  const first = failures[0];
+  if (first !== undefined) return `${FROM_TEMPLATE}: the model refused the request (${first})`;
+  return `${FROM_TEMPLATE}: the model's text did not pass the checks`;
+}
 
 /** The context the agent jobs run under. */
 export function systemCtx(companyId: string): TenantContext {

@@ -107,6 +107,7 @@ export const agentPage = {
     claims: 'Check claims now',
     scheduler: 'Check tomorrow now',
     follow_up: 'Find follow-ups now',
+    estimator: 'Measure new leads now',
   } as Partial<Record<ScreenAgent, string>>,
   runStartedOncePerDay: 'Started. If it already ran today, it will not make a second plan.',
   turnOnButton: 'Turn on',
@@ -278,7 +279,7 @@ export const agentsDash = {
   /** What each agent is, one line under its name in the side panel. */
   blurb: {
     storm_scout: 'Watches the hail and builds the plan',
-    estimator: 'Measures roofs and drafts proposals',
+    estimator: 'Measures new leads and drafts proposals',
     front_desk: 'Answers every call and text, 24/7',
     claims: 'Chases the insurance paperwork',
     scheduler: 'Keeps crews off the rain days',
@@ -294,7 +295,7 @@ export const agentsDash = {
       { label: 'Spend ad money without approval', on: false },
     ],
     estimator: [
-      { label: 'Measure roofs', on: true },
+      { label: 'Measure roofs for new leads', on: true },
       { label: 'Draft proposals', on: true },
       { label: 'Order exact reports', on: true },
       { label: 'Send proposals without approval', on: false },

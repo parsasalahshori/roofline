@@ -1677,6 +1677,8 @@ export const agentSettings = pgTable(
     pausedAt: tstz('paused_at'),
     pausedBy: userRef('paused_by'),
     lastRunNowAt: tstz('last_run_now_at'),
+    /** When the agent was last switched on (paused_at cleared). The Estimator only picks up leads made after it. Null while paused. */
+    onSince: tstz('on_since'),
     ...timestamps(),
   },
   (t) => [

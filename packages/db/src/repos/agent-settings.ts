@@ -3,7 +3,7 @@ import { G1_AGENTS, isPaused, type Agent } from '@roofline/shared';
 import { agentSettings, companies } from '../schema/index.ts';
 import type { TenantContext, Tx } from '../tenant.ts';
 
-export type AgentSettingsRow = { agent: Agent; pausedAt: Date | null; pausedBy: string | null; lastRunNowAt: Date | null };
+export type AgentSettingsRow = { agent: Agent; pausedAt: Date | null; pausedBy: string | null; lastRunNowAt: Date | null; onSince: Date | null };
 
 const RUN_NOW_GAP_MS = 5 * 60_000;
 
@@ -12,6 +12,7 @@ const toRow = (r: typeof agentSettings.$inferSelect): AgentSettingsRow => ({
   pausedAt: r.pausedAt,
   pausedBy: r.pausedBy,
   lastRunNowAt: r.lastRunNowAt,
+  onSince: r.onSince,
 });
 
 /** The company's settings row for the agent, or null when none (isPaused says what that means: a launch agent is on, a G1 agent is paused). */
@@ -27,12 +28,15 @@ export async function getAgentSettings(tx: Tx, ctx: TenantContext, agent: Agent)
 export async function setPaused(tx: Tx, ctx: TenantContext, agent: Agent, paused: boolean, now: Date): Promise<AgentSettingsRow> {
   const pausedAt = paused ? now : null;
   const pausedBy = paused ? ctx.userId : null;
+  // `on_since`: the moment the agent was switched on. Setting "on" again for an agent already on keeps the first time.
+  const before = await getAgentSettings(tx, ctx, agent);
+  const onSince = paused ? null : before !== null && before.pausedAt === null && before.onSince !== null ? before.onSince : now;
   const [row] = await tx
     .insert(agentSettings)
-    .values({ companyId: ctx.companyId, agent, pausedAt, pausedBy, createdAt: now, updatedAt: now })
+    .values({ companyId: ctx.companyId, agent, pausedAt, pausedBy, onSince, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({
       target: [agentSettings.companyId, agentSettings.agent],
-      set: { pausedAt, pausedBy, updatedAt: now },
+      set: { pausedAt, pausedBy, onSince, updatedAt: now },
     })
     .returning();
   return toRow(row!);

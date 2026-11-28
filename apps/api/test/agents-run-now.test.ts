@@ -70,10 +70,10 @@ describe('POST /api/agents/:agent/run', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  test('estimator run now is 409 This agent works when you ask.', async () => {
+  test('estimator run now while paused is 409 Turn this agent on first.', async () => {
     const res = await run('estimator');
     expect(res.status).toBe(409);
-    expect(res.body.error).toBe('This agent works when you ask.');
+    expect(res.body.error).toBe('Turn this agent on first.');
   });
 
   test('front desk run now is 409 Front Desk answers calls as they come in.', async () => {
@@ -82,7 +82,7 @@ describe('POST /api/agents/:agent/run', () => {
     expect(res.body.error).toBe('Front Desk answers calls as they come in.');
   });
 
-  test.each(['claims', 'scheduler', 'follow_up'] as const)('%s run now while paused is 409 Turn this agent on first. and sends nothing', async (agent) => {
+  test.each(['claims', 'scheduler', 'follow_up', 'estimator'] as const)('%s run now while paused is 409 Turn this agent on first. and sends nothing', async (agent) => {
     const res = await run(agent);
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('Turn this agent on first.');
@@ -91,17 +91,20 @@ describe('POST /api/agents/:agent/run', () => {
   });
 
   test.each([
-    ['claims', 'claims-daily'],
-    ['scheduler', 'scheduler-reminders'],
-    ['follow_up', 'followup-daily'],
-  ] as const)('%s run now after turning on is 202 and sends %s for the company', async (agent, jobName) => {
+    ['claims', ['claims-daily']],
+    ['scheduler', ['scheduler-reminders', 'scheduler-agenda', 'scheduler-weather']],
+    ['follow_up', ['followup-daily']],
+    ['estimator', ['estimator-auto-draft']],
+  ] as const)('%s run now after turning on is 202 and sends %j for the company', async (agent, jobNames) => {
     await turnOn(agent);
     const res = await run(agent);
     expect(res.status).toBe(202);
     expect(res.body.started).toBe(true);
     expect(new Date(res.body.nextAllowedAt).getTime()).toBe(t.clock.now().getTime() + 5 * MINUTE);
     const companyId = t.seed.a.companyId;
-    expect(t.jobs.sent).toEqual([{ name: jobName, data: { companyId }, singletonKey: `run-now:${agent}:${companyId}` }]);
+    expect(t.jobs.sent.map((j) => j.name)).toEqual([...jobNames]);
+    for (const j of t.jobs.sent) expect(j.data).toEqual({ companyId });
+    expect(t.jobs.sent[0]!.singletonKey).toMatch(new RegExp(`^run-now:.*:${companyId}$`));
     expect(await pausedNow(agent)).toBe(false);
   });
 
@@ -116,12 +119,12 @@ describe('POST /api/agents/:agent/run', () => {
   });
 
   test('claimRunNow leaves a fresh G1 agent paused and a fresh launch agent on', async () => {
-    for (const agent of ['claims', 'scheduler', 'follow_up'] as const) {
+    for (const agent of ['claims', 'scheduler', 'follow_up', 'estimator'] as const) {
       const result = await inCompany(t, t.seed.a.companyId, (tx) => claimRunNow(tx, ctxOf(), agent, t.clock.now()));
       expect(result.claimed).toBe(true);
       expect(await pausedNow(agent), agent).toBe(true);
     }
-    for (const agent of ['storm_scout', 'estimator', 'front_desk'] as const) {
+    for (const agent of ['storm_scout', 'front_desk'] as const) {
       const result = await inCompany(t, t.seed.a.companyId, (tx) => claimRunNow(tx, ctxOf(), agent, t.clock.now()));
       expect(result.claimed).toBe(true);
       expect(await pausedNow(agent), agent).toBe(false);

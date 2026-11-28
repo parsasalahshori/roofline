@@ -4,6 +4,7 @@ import { LlmUnavailableError, MAX_DRAFT_JOBS, type DraftDropReason, type Llm } f
 import type { AnthropicClients } from './client.ts';
 import { DRAFT_INSTRUCTIONS, DRAFT_SYSTEM_PROMPT } from './draft-prompts.ts';
 import { toLlmError } from './errors.ts';
+import { withCompat } from './compat.ts';
 
 // Keyword-free for strict structured output; zod and the filter enforce the limits.
 export const DRAFT_SCHEMA = {
@@ -62,7 +63,9 @@ export function createDraftTexts(c: AnthropicClients): Llm['draftTexts'] {
     } as unknown as Parameters<typeof c.client.beta.messages.create>[0];
     let res: DraftMessage;
     try {
-      res = (await c.client.beta.messages.create(params, { timeout: 30_000 })) as unknown as DraftMessage;
+      res = (await withCompat(params as unknown as Record<string, unknown>, (p) =>
+        c.client.beta.messages.create(p as unknown as typeof params, { timeout: 30_000 }),
+      )) as unknown as DraftMessage;
     } catch (err) {
       throw toLlmError(err);
     }

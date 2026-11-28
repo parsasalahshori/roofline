@@ -15,7 +15,8 @@ import type { AppDeps } from '../../app.ts';
 import type { JobMeta } from '../../jobs/queue.ts';
 import { LlmUnavailableError, MAX_DRAFT_JOBS, type JobFacts } from '../../providers/llm.ts';
 import { createTask } from '../../tasks/service.ts';
-import { draftBodyOk, systemCtx } from '../common.ts';
+import { draftBodyOk, modelFailureReason, systemCtx, templateSummary } from '../common.ts';
+import { writeAgentNote } from '../notes.ts';
 import { localParts } from '../schedule.ts';
 
 const MAX_BODY = 300;
@@ -107,12 +108,14 @@ export async function runWeatherWatch(deps: AppDeps, companyId: string, meta: Jo
 
   // One forecast per rounded place; a missing forecast is never guessed.
   const forecasts = new Map<string, Map<string, HourlyForecast[]> | null>();
+  let failedPlaces = 0;
   const forecastFor = async (lat: number, lng: number): Promise<Map<string, HourlyForecast[]> | null> => {
     const rl = Math.round(lat * 100) / 100;
     const rg = Math.round(lng * 100) / 100;
     const key = `${rl},${rg}`;
     if (forecasts.has(key)) return forecasts.get(key)!;
     const points: HourlyForecast[] | null = await deps.weather.hourly(rl, rg, FORECAST_HOURS).catch(() => null);
+    if (points === null || points.length === 0) failedPlaces++;
     let byDay: Map<string, HourlyForecast[]> | null = null;
     if (points !== null && points.length > 0) {
       byDay = new Map();
@@ -152,6 +155,28 @@ export async function runWeatherWatch(deps: AppDeps, companyId: string, meta: Jo
     }
     if (risk.reasons.includes('wind')) parts.push(`Gusts to ${risk.worstGustMph} mph ${name}`);
     risky.push({ install, oldDate, byDay, reasons: risk.reasons, reason: parts.join('; ') });
+  }
+  if (failedPlaces > 0) {
+    // A forecast that did not come is said out loud (log always; a note on the feed when it blinded the whole run).
+    console.warn(`[scheduler] weather: no forecast for ${failedPlaces} install ${failedPlaces === 1 ? 'place' : 'places'} (company ${companyId})`);
+    if (risky.length === 0 && forecasts.size === failedPlaces) {
+      await withTenant(deps.pools, ctx, (tx) =>
+        writeAgentNote(
+          tx,
+          ctx,
+          {
+            agent: 'scheduler',
+            kind: 'weather_unavailable',
+            title: 'Weather forecast unavailable',
+            summary: deps.config.WEATHER_DISABLED
+              ? 'Weather lookups are switched off (WEATHER_DISABLED), so no installs were checked for bad weather.'
+              : `The forecast service did not answer for ${failedPlaces} install ${failedPlaces === 1 ? 'place' : 'places'}, so no installs were checked for bad weather this time.`,
+            label: 'Forecast unavailable',
+          },
+          now,
+        ),
+      );
+    }
   }
   if (risky.length === 0) return;
 
@@ -209,20 +234,24 @@ export async function runWeatherWatch(deps: AppDeps, companyId: string, meta: Jo
     facts: { oldDay: dayLabel(m.oldDate, today), newDay: dayLabel(m.newDate, today) },
   }));
   const drafted = new Map<string, string>();
+  const failures: string[] = [];
   for (let i = 0; i < facts.length; i += MAX_DRAFT_JOBS) {
     try {
       const res = await deps.llm.draftTexts({ instruction: 'weather_move', facts: facts.slice(i, i + MAX_DRAFT_JOBS) });
       if (!res.refused) for (const t of res.texts) if (!drafted.has(t.jobId)) drafted.set(t.jobId, t.body);
     } catch (err) {
       if (!(err instanceof LlmUnavailableError)) throw err;
+      failures.push(modelFailureReason(err));
     }
   }
+  let usedTemplate = false;
   const messages = targets.map((m) => {
     const text = drafted.get(keyOf(m.install));
-    const body =
-      text !== undefined && draftBodyOk(text, { repName: null, maxChars: MAX_BODY })
-        ? text
-        : weatherTemplate(m.install.customerFirstName, company.name, m.reasons, dayLabel(m.oldDate, today), dayLabel(m.newDate, today));
+    const written = text !== undefined && draftBodyOk(text, { repName: null, maxChars: MAX_BODY });
+    if (!written) usedTemplate = true;
+    const body = written
+      ? text
+      : weatherTemplate(m.install.customerFirstName, company.name, m.reasons, dayLabel(m.oldDate, today), dayLabel(m.newDate, today));
     return { customerId: m.install.customerId!, jobId: m.install.jobId, body };
   });
 
@@ -246,12 +275,13 @@ export async function runWeatherWatch(deps: AppDeps, companyId: string, meta: Jo
       reason: m.reason,
     },
   }));
-  const summary =
+  const baseSummary =
     noClear > 0
       ? noClear === 1
         ? '1 install has no clear day in the next two weeks'
         : `${noClear} installs have no clear day in the next two weeks`
       : 'Bad weather is forecast; these installs can move to a clear day.';
+  const summary = usedTemplate ? `${baseSummary}. ${templateSummary(deps.config, failures)}` : baseSummary;
   const expiresAt = new Date(Math.min(...moved.map((m) => m.install.startsAt.getTime())));
 
   await withTenant(deps.pools, ctx, async (tx) => {

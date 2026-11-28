@@ -1,7 +1,9 @@
+import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { LlmRefusedError, LlmUnavailableError, type ClaimReplyFacts, type Llm } from '../llm.ts';
 import type { AnthropicClients } from './client.ts';
 import { toLlmError } from './errors.ts';
+import { withCompat } from './compat.ts';
 
 /** The most output tokens one claim-reply extraction may use. */
 export const EXTRACT_MAX_TOKENS = 400;
@@ -47,15 +49,15 @@ export function createExtractClaimReply(c: AnthropicClients): Llm['extractClaimR
     const start = Date.now();
     let res;
     try {
-      res = await c.client.messages.create(
+      res = await withCompat(
         {
           model: c.extractModel,
           max_tokens: EXTRACT_MAX_TOKENS,
           output_config: { effort: 'low', format: { type: 'json_schema', schema: CLAIM_REPLY_SCHEMA as unknown as Record<string, unknown> } },
           system: [{ type: 'text', text: EXTRACT_PROMPT, cache_control: { type: 'ephemeral', ttl: '1h' } }],
           messages: [{ role: 'user', content: JSON.stringify({ now: now.toISOString(), timeZone, text }) }],
-        },
-        { timeout: 10_000 },
+        } as Record<string, unknown>,
+        (p) => c.client.messages.create(p as unknown as Anthropic.MessageCreateParamsNonStreaming, { timeout: 10_000 }),
       );
     } catch (err) {
       throw toLlmError(err);

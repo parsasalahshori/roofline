@@ -256,7 +256,7 @@ function rulesForAgent(agent: Agent, s: AgentRuleFacts): RuleSentence[] {
     case "estimator":
       return [
         {
-          text: "When you type an address, I measure the roof and draft a three-option proposal. I order exact reports only when you approve.",
+          text: "When a new lead or request comes in with an address, I measure the roof and draft a three-option proposal for your OK. I also do it when you type an address. I never send anything on my own, and I order exact reports only when you approve.",
           links: [],
         },
       ];
