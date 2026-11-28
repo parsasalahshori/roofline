@@ -3,7 +3,9 @@ import { useState } from 'react';
 import type { ScreenAgent } from '@roofline/shared';
 import { useMe } from '../../api/hooks.ts';
 import { agentsCommon, agentsWindow } from '../../copy/agents.ts';
+import { connections } from '../../copy/connections.ts';
 import { useIsPhone } from '../../shell/useIsPhone.ts';
+import { ServiceBanner } from '../connections/ServiceBanner.tsx';
 import { InlineError } from '../approvals/InlineError.tsx';
 import { AgentCard } from './AgentCard.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
@@ -77,6 +79,8 @@ export function AgentsWindow() {
       ) : (
         <div className={styles.body} ref={setBody}>
           {overview.isError ? <Banner tone="warning">{agentsCommon.refreshFailed}</Banner> : null}
+          <ServiceBanner service="anthropic" text={connections.agentsModel} />
+          <ServiceBanner service="twilio" text={connections.agentsTexting} />
           <KpiTiles cards={data.cards} dashboard={numbers} />
           <div className={styles.split}>
             <div className={styles.main}>
