@@ -1,8 +1,10 @@
+import type Anthropic from '@anthropic-ai/sdk';
 import { ROUTER_INTENTS } from '@roofline/shared';
 import { z } from 'zod';
 import { LlmUnavailableError, type Llm } from '../llm.ts';
 import { ROUTE_TIMEOUT_MS, type AnthropicClients } from './client.ts';
 import { toLlmError } from './errors.ts';
+import { withCompat } from './compat.ts';
 import { ROUTER_PROMPT } from './prompts.ts';
 
 const MOODS = ['calm', 'upset', 'angry'] as const;
@@ -37,7 +39,7 @@ export function createRoute(c: AnthropicClients): Llm['route'] {
     const start = Date.now();
     let res;
     try {
-      res = await c.client.messages.create(
+      res = await withCompat(
         {
           model: c.routerModel,
           max_tokens: 300,
@@ -47,8 +49,8 @@ export function createRoute(c: AnthropicClients): Llm['route'] {
             { type: 'text', text: input.companyBlock, cache_control: { type: 'ephemeral', ttl: '1h' } },
           ],
           messages: [{ role: 'user', content: JSON.stringify({ channel: input.channel, state: input.state, callerText: input.callerText }) }],
-        },
-        { signal, timeout: ROUTE_TIMEOUT_MS },
+        } as Record<string, unknown>,
+        (p) => c.client.messages.create(p as unknown as Anthropic.MessageCreateParamsNonStreaming, { signal, timeout: ROUTE_TIMEOUT_MS }),
       );
     } catch (err) {
       throw toLlmError(err);

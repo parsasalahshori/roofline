@@ -209,6 +209,7 @@ describe('the worker', () => {
         ['claims-daily-schedule', '*/15 * * * *'],
         ['dispatch-messages', '* * * * *'],
         ['end-trials', '*/5 * * * *'],
+        ['estimator-auto-draft-schedule', '*/15 * * * *'],
         ['exact-report-poll', '*/10 * * * *'],
         ['expire-drafts', '*/5 * * * *'],
         ['fd-health', '*/2 * * * *'],
@@ -257,6 +258,7 @@ describe('the worker', () => {
       'scheduler-agenda-schedule',
       'scheduler-weather-schedule',
       'followup-daily-schedule',
+      'estimator-auto-draft-schedule',
       'google-retention',
     ]);
   });

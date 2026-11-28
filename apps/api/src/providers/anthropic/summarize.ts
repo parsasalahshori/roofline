@@ -1,8 +1,10 @@
+import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { CONVERSATION_OUTCOMES } from '@roofline/shared';
 import { LlmUnavailableError, type Llm } from '../llm.ts';
 import { ROUTE_TIMEOUT_MS, type AnthropicClients } from './client.ts';
 import { toLlmError } from './errors.ts';
+import { withCompat } from './compat.ts';
 import { SUMMARY_PROMPT } from './prompts.ts';
 
 // Keyword-free for strict structured output; zod enforces the limits.
@@ -30,7 +32,7 @@ export function createSummarize(c: AnthropicClients): Llm['summarize'] {
     const start = Date.now();
     let res;
     try {
-      res = await c.client.messages.create(
+      res = await withCompat(
         {
           model: c.routerModel,
           max_tokens: 800,
@@ -40,8 +42,8 @@ export function createSummarize(c: AnthropicClients): Llm['summarize'] {
             { type: 'text', text: input.companyBlock, cache_control: { type: 'ephemeral', ttl: '1h' } },
           ],
           messages: [{ role: 'user', content: JSON.stringify({ transcript: input.transcript, actions: input.actions }) }],
-        },
-        { timeout: ROUTE_TIMEOUT_MS * 2 },
+        } as Record<string, unknown>,
+        (p) => c.client.messages.create(p as unknown as Anthropic.MessageCreateParamsNonStreaming, { timeout: ROUTE_TIMEOUT_MS * 2 }),
       );
     } catch (err) {
       throw toLlmError(err);

@@ -83,6 +83,7 @@ export const SCHEDULES: readonly ScheduledJob[] = [
   { name: 'scheduler-agenda-schedule', cron: '*/15 * * * *', run: agentJobSchedule('scheduler-agenda') },
   { name: 'scheduler-weather-schedule', cron: '*/15 * * * *', run: agentJobSchedule('scheduler-weather') },
   { name: 'followup-daily-schedule', cron: '*/15 * * * *', run: agentJobSchedule('followup-daily') },
+  { name: 'estimator-auto-draft-schedule', cron: '*/15 * * * *', run: agentJobSchedule('estimator-auto-draft') },
   // Google content retention: Solar answers, the roof photo and Street View photos past their days (at most 30)
   { name: 'google-retention', cron: '23 4 * * *', run: googleRetention, runAtStart: true },
 ];

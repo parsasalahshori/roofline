@@ -195,13 +195,12 @@ function runNowOf(agent: ScreenAgent, lastRunNowAt: Date | null): RunNow {
     case 'claims':
     case 'scheduler':
     case 'follow_up':
+    case 'estimator':
       // The POST that starts a run is Task 7's; this only says whether one can be asked for, and when.
       return {
         kind: 'available',
         nextAllowedAt: lastRunNowAt === null ? null : new Date(lastRunNowAt.getTime() + RUN_NOW_GAP_MS).toISOString(),
       };
-    case 'estimator':
-      return { kind: 'works_when_asked' };
     case 'front_desk':
       return { kind: 'answers_calls' };
     default:

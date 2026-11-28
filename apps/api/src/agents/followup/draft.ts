@@ -5,7 +5,7 @@ import {
   localDate,
   type WorkHours,
 } from '@roofline/shared';
-import { draftBodyOk } from '../common.ts';
+import { draftBodyOk, modelFailureReason } from '../common.ts';
 import { type JobFacts, type Llm, LlmUnavailableError, MAX_DRAFT_JOBS } from '../../providers/llm.ts';
 
 /*
@@ -130,9 +130,9 @@ export async function draftLeadTexts(
   llm: Llm,
   companyName: string,
   leads: readonly LeadDraftInput[],
-): Promise<{ texts: DraftedLeadText[]; anyTemplate: boolean }> {
+): Promise<{ texts: DraftedLeadText[]; anyTemplate: boolean; failures: string[] }> {
   if (leads.length > MAX_DRAFT_JOBS) throw new RangeError(`At most ${MAX_DRAFT_JOBS} leads per call.`);
-  if (leads.length === 0) return { texts: [], anyTemplate: false };
+  if (leads.length === 0) return { texts: [], anyTemplate: false, failures: [] };
 
   const facts: JobFacts[] = leads.map((l) => ({
     jobId: l.jobId,
@@ -144,11 +144,13 @@ export async function draftLeadTexts(
   }));
 
   const written = new Map<string, string>();
+  const failures: string[] = [];
   try {
     const result = await llm.draftTexts({ instruction: 'lead_follow_up', facts });
     if (!result.refused) for (const t of result.texts) written.set(t.jobId, t.body);
   } catch (e) {
     if (!(e instanceof LlmUnavailableError)) throw e;
+    failures.push(modelFailureReason(e));
   }
 
   let anyTemplate = false;
@@ -165,7 +167,7 @@ export async function draftLeadTexts(
       fromTemplate: true,
     };
   });
-  return { texts, anyTemplate };
+  return { texts, anyTemplate, failures };
 }
 
 /** G1 Task 13b: what the proposal text needs. `lowestTotalCents` is the lowest option total, or null. */
@@ -204,9 +206,9 @@ export async function draftProposalTexts(
   llm: Llm,
   companyName: string,
   proposals: readonly ProposalDraftInput[],
-): Promise<{ texts: DraftedProposalText[]; anyTemplate: boolean }> {
+): Promise<{ texts: DraftedProposalText[]; anyTemplate: boolean; failures: string[] }> {
   if (proposals.length > MAX_DRAFT_JOBS) throw new RangeError(`At most ${MAX_DRAFT_JOBS} proposals per call.`);
-  if (proposals.length === 0) return { texts: [], anyTemplate: false };
+  if (proposals.length === 0) return { texts: [], anyTemplate: false, failures: [] };
 
   const facts: JobFacts[] = proposals.map((p) => ({
     jobId: p.jobId,
@@ -224,11 +226,13 @@ export async function draftProposalTexts(
   }));
 
   const written = new Map<string, string>();
+  const failures: string[] = [];
   try {
     const result = await llm.draftTexts({ instruction: 'proposal_follow_up', facts });
     if (!result.refused) for (const t of result.texts) written.set(t.jobId, t.body);
   } catch (e) {
     if (!(e instanceof LlmUnavailableError)) throw e;
+    failures.push(modelFailureReason(e));
   }
 
   let anyTemplate = false;
@@ -245,7 +249,7 @@ export async function draftProposalTexts(
       fromTemplate: true,
     };
   });
-  return { texts, anyTemplate };
+  return { texts, anyTemplate, failures };
 }
 
 /** G1 Task 14: what the review request needs. */
@@ -284,9 +288,9 @@ export async function draftReviewTexts(
   llm: Llm,
   companyName: string,
   reviews: readonly ReviewDraftInput[],
-): Promise<{ texts: DraftedReviewText[]; anyTemplate: boolean }> {
+): Promise<{ texts: DraftedReviewText[]; anyTemplate: boolean; failures: string[] }> {
   if (reviews.length > MAX_DRAFT_JOBS) throw new RangeError(`At most ${MAX_DRAFT_JOBS} reviews per call.`);
-  if (reviews.length === 0) return { texts: [], anyTemplate: false };
+  if (reviews.length === 0) return { texts: [], anyTemplate: false, failures: [] };
 
   const facts: JobFacts[] = reviews.map((r) => ({
     jobId: r.jobId,
@@ -298,11 +302,13 @@ export async function draftReviewTexts(
   }));
 
   const written = new Map<string, string>();
+  const failures: string[] = [];
   try {
     const result = await llm.draftTexts({ instruction: 'review_request', facts });
     if (!result.refused) for (const t of result.texts) written.set(t.jobId, t.body);
   } catch (e) {
     if (!(e instanceof LlmUnavailableError)) throw e;
+    failures.push(modelFailureReason(e));
   }
 
   let anyTemplate = false;
@@ -319,5 +325,5 @@ export async function draftReviewTexts(
       fromTemplate: true,
     };
   });
-  return { texts, anyTemplate };
+  return { texts, anyTemplate, failures };
 }

@@ -274,7 +274,28 @@ describe('runReminders', () => {
     expect(install).toBe(
       `Hi Bo, reminder: ${rep} from ${company} will be at 40 Elm Ave tomorrow for your roof install. Reply C to confirm or call us to change.`,
     );
-    expect(task.summary).toBe('Written from a template');
+    expect(task.summary).toBe('Written from a template: add the Anthropic key to get written messages');
+  });
+
+  test('with the key set and the model refusing, the summary says why (and the registry is told by the provider)', async () => {
+    await seedVisit({ first: 'Ann', address: '12 Oak St' });
+    t.llm.scriptDraft(new LlmUnavailableError('Claude request failed (404: model: claude-opus-5-5)'));
+    const withKey = { ...t.deps, config: { ...t.deps.config, FAKE_PROVIDERS: false, ANTHROPIC_API_KEY: 'sk-ant-test-fake' } };
+
+    await runReminders(withKey, A(), META);
+
+    const { task } = await onlyTask();
+    expect(task.summary).toBe('Written from a template: the model refused the request (404: model: claude-opus-5-5)');
+  });
+
+  test('with the key set and the model answering but failing the checks, the summary says so', async () => {
+    const v = await seedVisit({ first: 'Ann', address: '12 Oak St' });
+    t.llm.scriptDraft({ texts: [{ jobId: v.jobId, body: 'Only $99 down, Ann!' }], refused: false, usage: USAGE });
+    const withKey = { ...t.deps, config: { ...t.deps.config, FAKE_PROVIDERS: false, ANTHROPIC_API_KEY: 'sk-ant-test-fake' } };
+
+    await runReminders(withKey, A(), META);
+
+    expect((await onlyTask()).task.summary).toBe("Written from a template: the model's text did not pass the checks");
   });
 
   test('a drafted text is used when it passes the guards', async () => {
@@ -287,7 +308,7 @@ describe('runReminders', () => {
 
     const { task, payload } = await onlyTask();
     expect(payload.messages.map((m) => m.body)).toEqual([body]);
-    expect(task.summary).not.toBe('Written from a template');
+    expect(task.summary).not.toBe('Written from a template: add the Anthropic key to get written messages');
     expect(t.llm.draftCalls).toHaveLength(1);
     expect(t.llm.draftCalls[0]!.instruction).toBe('reminder');
   });

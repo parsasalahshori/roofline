@@ -168,7 +168,7 @@ describe('runNoShow', () => {
     expect(body).toContain(`at ${t.seed.a.name}. Sorry we missed you today.`);
     expect(body).toContain(' or ');
     expect(body.endsWith('Reply with the one that works.')).toBe(true);
-    expect(task.summary).toBe('Written from a template');
+    expect(task.summary).toBe('Written from a template: add the Anthropic key to get written messages');
   });
 
   test('does nothing when the status changed back before the job ran', async () => {

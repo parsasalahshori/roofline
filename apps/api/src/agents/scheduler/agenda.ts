@@ -150,6 +150,11 @@ export async function runAgenda(deps: AppDeps, companyId: string, meta: JobMeta)
         })),
       });
       await deps.mailer.send({ to: member.email, subject, text });
+      // A mailer that only logs did not send: the day is not recorded as sent, so a real mailer still sends it later.
+      if (deps.mailer.configured === false) {
+        console.warn('[scheduler] agenda: email is not set up (no Postmark token); the agenda was not sent and is not marked as sent.');
+        continue;
+      }
       await withTenant(deps.pools, ctx, (tx) => recordAgendaSent(tx, ctx, member.userId, today, now));
     } catch (err) {
       errors.push(err);

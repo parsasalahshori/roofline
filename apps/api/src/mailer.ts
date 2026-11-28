@@ -1,7 +1,11 @@
 export type MailMessage = { to: string; subject: string; text: string };
 
 /** Sends plain-text email. */
-export type Mailer = { send(msg: MailMessage): Promise<void> };
+export type Mailer = {
+  send(msg: MailMessage): Promise<void>;
+  /** False for a mailer that only logs (no Postmark token). Absent means a mailer that really delivers (tests, wrappers). */
+  readonly configured?: boolean;
+};
 
 const POSTMARK_URL = 'https://api.postmarkapp.com/email';
 const POSTMARK_TIMEOUT_MS = 10_000;
@@ -19,6 +23,7 @@ async function postmarkErrorCode(res: Response): Promise<number | null> {
 
 /** The real mailer: Postmark's single-message API. */
 export class PostmarkMailer implements Mailer {
+  readonly configured = true;
   private readonly token: string;
   private readonly from: string;
   private readonly fetchImpl: typeof fetch;
@@ -60,6 +65,7 @@ export class PostmarkMailer implements Mailer {
  * sending it. The body is left out in production, because it can carry sign-in and reset links.
  */
 export class ConsoleMailer implements Mailer {
+  readonly configured = false;
   constructor(private readonly includeBody: boolean) {}
 
   async send(msg: MailMessage): Promise<void> {

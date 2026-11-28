@@ -636,6 +636,25 @@ export async function seedAgentsDashboardActivity(q: Query, companyId: string, n
 /* ------------------------------------------------------------------------------------------------ */
 
 /** Counts of what the world holds, for the summary and the tests. */
+/** The agents the demo switches ON (the key-ready plan, D6): so a pasted Anthropic key shows real drafts within a minute. */
+export const DEMO_AGENTS_ON = ['follow_up', 'scheduler', 'claims', 'estimator'] as const;
+/** A made-up review page, so the Follow-up agent's review requests can run. */
+export const DEMO_REVIEW_LINK = 'https://g.page/r/summit-ridge-roofing/review';
+
+/**
+ * Turns the four agents on for the demo company and gives it a review link. Only fills what is missing: a row that
+ * already exists (an owner's own choice, or one a Run now made) and a review link already set are left alone.
+ */
+export async function enableDemoAgents(q: Query, companyId: string, now: Date): Promise<void> {
+  await q(
+    `insert into agent_settings (company_id, agent, paused_at, created_at, updated_at)
+     select $1::uuid, a, null, $2::timestamptz, $2::timestamptz from unnest($3::text[]) as a
+     on conflict (company_id, agent) do nothing`,
+    [companyId, now, [...DEMO_AGENTS_ON]],
+  );
+  await q(`update company_settings set review_link = $2 where company_id = $1 and (review_link is null or btrim(review_link) = '')`, [companyId, DEMO_REVIEW_LINK]);
+}
+
 export async function demoWorldCounts(q: Query, companyId: string): Promise<Record<string, number>> {
   const one = async (sql: string): Promise<number> => Number((await q(sql, [companyId]))[0]?.n ?? 0);
   const counts: Record<string, number> = {
@@ -671,7 +690,10 @@ export async function seedDemoWorld(pools: Pools, ownerUrl: string, now: Date, o
   const q: Query = async (text, values) => (await owner.query(text, values)).rows as Record<string, unknown>[];
   try {
     const existing = await findCompanyBySlug(pools.system, DEMO_COMPANY_SLUG);
-    if (existing) return { created: false, companyId: existing.id, counts: await demoWorldCounts(q, existing.id) };
+    if (existing) {
+      await enableDemoAgents(q, existing.id, now);
+      return { created: false, companyId: existing.id, counts: await demoWorldCounts(q, existing.id) };
+    }
 
     const company = await seedCompany(ownerUrl, {
       name: DEMO_COMPANY_NAME,
@@ -793,6 +815,8 @@ export async function seedDemoWorld(pools: Pools, ownerUrl: string, now: Date, o
 
     // 5. Agents history: finished plans with minutes saved, one needing attention.
     await seedAgentsHistory(q, companyId, ownerId, now);
+    // The four agents that start paused are ON in the demo, with a review link set.
+    await enableDemoAgents(q, companyId, now);
 
     // 6-8. Calendar, an open claim, and Follow-up and Scheduler plans waiting for a yes.
     const wonJobs = await jobsAt(q, companyId, 'won');

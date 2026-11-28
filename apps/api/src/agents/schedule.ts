@@ -7,10 +7,10 @@
  * 11, 13).
  */
 
-export type AgentJob = 'claims-daily' | 'scheduler-reminders' | 'scheduler-agenda' | 'scheduler-weather' | 'followup-daily';
+export type AgentJob = 'claims-daily' | 'scheduler-reminders' | 'scheduler-agenda' | 'scheduler-weather' | 'followup-daily' | 'estimator-auto-draft';
 
 /** The company-local hours each job runs at; reminders read company_settings.reminder_hour (default 15). */
-export const AGENT_JOB_HOURS: Record<Exclude<AgentJob, 'scheduler-reminders'>, readonly number[]> = {
+export const AGENT_JOB_HOURS: Record<Exclude<AgentJob, 'scheduler-reminders' | 'estimator-auto-draft'>, readonly number[]> = {
   'claims-daily': [10],
   'scheduler-agenda': [18],
   'scheduler-weather': [6, 14],
@@ -46,6 +46,8 @@ export function localParts(now: Date, timeZone: string): { localDate: string; ho
 
 /** True when the company-local time is in [hh:00, hh:15) for one of the job's hours. */
 export function dueNow(job: AgentJob, now: Date, timeZone: string, reminderHour: number): boolean {
+  // The Estimator looks for new leads on every tick (every 15 minutes); the others run at fixed local hours.
+  if (job === 'estimator-auto-draft') return true;
   const hours = job === 'scheduler-reminders' ? [reminderHour] : AGENT_JOB_HOURS[job];
   const { hour, minute } = localParts(now, timeZone);
   return hours.includes(hour) && minute >= 0 && minute < 15;

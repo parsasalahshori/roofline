@@ -17,8 +17,15 @@ export const RUN_NOW: Partial<Record<ScreenAgent, (ctx: TenantContext, deps: Run
   claims: async (ctx, deps) => {
     await deps.jobs.send('claims-daily', { companyId: ctx.companyId }, { singletonKey: `run-now:claims:${ctx.companyId}` });
   },
+  // Every Scheduler job: tomorrow's reminders, the team agenda and the weather check (each plans at most once a day / hour).
   scheduler: async (ctx, deps) => {
-    await deps.jobs.send('scheduler-reminders', { companyId: ctx.companyId }, { singletonKey: `run-now:scheduler:${ctx.companyId}` });
+    for (const job of ['scheduler-reminders', 'scheduler-agenda', 'scheduler-weather'] as const) {
+      await deps.jobs.send(job, { companyId: ctx.companyId }, { singletonKey: `run-now:${job}:${ctx.companyId}` });
+    }
+  },
+  // The Estimator measures the company's new leads that have no measurement yet (at most its daily cap).
+  estimator: async (ctx, deps) => {
+    await deps.jobs.send('estimator-auto-draft', { companyId: ctx.companyId }, { singletonKey: `run-now:estimator:${ctx.companyId}` });
   },
   follow_up: async (ctx, deps) => {
     await deps.jobs.send('followup-daily', { companyId: ctx.companyId }, { singletonKey: `run-now:follow_up:${ctx.companyId}` });
@@ -38,7 +45,6 @@ export async function runAgentNow(
   now: Date,
   deps: RunNowDeps,
 ): Promise<{ result: RunNowResult; send: () => Promise<void> }> {
-  if (agent === 'estimator') throw new AppError(409, 'This agent works when you ask.');
   if (agent === 'front_desk') throw new AppError(409, 'Front Desk answers calls as they come in.');
   const isG1 = (G1_AGENTS as readonly string[]).includes(agent);
   if (!(LAUNCH_AGENTS as readonly string[]).includes(agent) && !G1_AGENTS_SHIPPED) throw new AppError(409, 'This agent is coming soon.');
