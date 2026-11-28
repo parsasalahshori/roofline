@@ -123,6 +123,7 @@ describe('GET /api/billing', () => {
     expect(res.body.plans).toEqual(EXAMPLE_PLANS);
     expect(res.body.status).toBe('trial');
     expect(res.body.canOpenPortal).toBe(false);
+    expect(res.body.configured).toBe(true);
     expect(res.body.planKey).toBeNull();
     expect(res.body.planName).toBeNull();
     expect(res.body.hasPaymentMethod).toBe(false);
@@ -250,6 +251,7 @@ describe('POST /api/billing/checkout', () => {
     const notSetUp = await unset.post('/api/billing/checkout').send({ planKey: 'starter' });
     expect(notSetUp.status).toBe(503);
     expect(notSetUp.body).toEqual({ error: NOT_SET_UP });
+    expect((await unset.get('/api/billing')).body.configured).toBe(false);
 
     t.billing.failNext(1);
     const unreachable = await agent.post('/api/billing/checkout').send({ planKey: 'starter' });

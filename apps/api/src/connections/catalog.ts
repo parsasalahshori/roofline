@@ -1,4 +1,6 @@
 import type { OwnerStep, ServiceId } from '@roofline/shared';
+import { STRIPE_WEBHOOK_EVENTS } from '../billing/stripe-events.ts';
+import { calendarReturnAddress, googleSignInOrigin } from '../calendar/oauth-probe.ts';
 import type { Config } from '../config.ts';
 
 /*
@@ -153,9 +155,12 @@ export const SERVICES: readonly ServiceDef[] = [
       { name: 'STRIPE_WEBHOOK_SECRET', required: true },
     ],
     ownerSteps: (config) => [
-      step('plan_sync', 'Run the plan sync once: npm run sync:stripe-plans -w @roofline/api.'),
-      step('webhook', `Register the webhook ${config.PUBLIC_BASE_URL}/hooks/stripe in Stripe and paste its signing secret as STRIPE_WEBHOOK_SECRET.`),
-      step('portal', 'Save a customer-portal configuration in Stripe.'),
+      step('plan_sync', 'Run the plan sync once: npm run sync:stripe-plans -w @roofline/api (npm run sync:stripe-plans -w @roofline/api -- --check shows what is still missing).'),
+      step(
+        'webhook',
+        `Register the webhook at ${config.PUBLIC_BASE_URL}/hooks/stripe in Stripe for ${STRIPE_WEBHOOK_EVENTS.join(', ')}, and paste its signing secret as STRIPE_WEBHOOK_SECRET. Or, for a local demo, run stripe listen --forward-to <your local address>/hooks/stripe and paste the whsec_ value it prints.`,
+      ),
+      step('portal', 'Save a customer-portal setting in Stripe (Settings, Billing, Customer portal).'),
       publicAddressStep(config, 'Stripe'),
     ],
     testable: true,
@@ -169,11 +174,13 @@ export const SERVICES: readonly ServiceDef[] = [
       { name: 'GOOGLE_CLIENT_SECRET', required: true },
     ],
     ownerSteps: (config) => [
-      step('oauth_app', `Create the Google OAuth app and register the return address ${config.PUBLIC_BASE_URL}/api/calendar/oauth/google/callback.`),
+      step('oauth_client', 'Create the Google OAuth client (Web application) and paste its id and secret.'),
+      step('redirect', `Register the return address ${calendarReturnAddress(config.PUBLIC_BASE_URL, 'google')} on the Google OAuth client.`),
+      step('origin', `For Google sign-in, add ${googleSignInOrigin(config.APP_ORIGIN)} as an authorized JavaScript origin on the same client.`),
       step('verification', 'Get the Google app verified for calendar access beyond test users.'),
       publicAddressStep(config, 'Google'),
     ],
-    testable: false,
+    testable: true,
   },
   {
     id: 'microsoft_oauth',
@@ -184,10 +191,11 @@ export const SERVICES: readonly ServiceDef[] = [
       { name: 'MICROSOFT_CLIENT_SECRET', required: true },
     ],
     ownerSteps: (config) => [
-      step('oauth_app', `Create the Microsoft app and register the return address ${config.PUBLIC_BASE_URL}/api/calendar/oauth/microsoft/callback.`),
+      step('oauth_client', 'Create the Microsoft app registration and paste its application (client) id and a client secret.'),
+      step('redirect', `Register the return address ${calendarReturnAddress(config.PUBLIC_BASE_URL, 'microsoft')} on the Microsoft app (Web platform).`),
       publicAddressStep(config, 'Microsoft'),
     ],
-    testable: false,
+    testable: true,
   },
   {
     id: 'eagleview',
