@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../api/client.ts';
 import { useMe } from '../../api/hooks.ts';
 import { keys } from '../../api/keys.ts';
-import type { ConnectionsResponse, ConnectionView, ServiceId } from '../settings/connections-types.ts';
+import type { ConnectionsResponse, ConnectionView, ServiceId } from '@roofline/shared';
 
 /** How long one answer is reused before the status is asked again. */
 const FRESH_MS = 60_000;

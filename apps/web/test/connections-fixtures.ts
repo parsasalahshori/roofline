@@ -1,4 +1,4 @@
-import type { ConnectionsResponse, ConnectionView, ServiceId } from '../src/features/settings/connections-types.ts';
+import type { ConnectionsResponse, ConnectionView, ServiceId } from '@roofline/shared';
 
 /** One service's row as GET /api/connections sends it. Pass what differs. */
 export function service(id: ServiceId, over: Partial<ConnectionView> = {}): ConnectionView {

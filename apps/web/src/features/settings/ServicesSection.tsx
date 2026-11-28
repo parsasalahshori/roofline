@@ -2,7 +2,7 @@ import { Banner, Button, Icon, Panel, Skeleton, Tag, type IconName, type TagTone
 import { ApiError } from '../../api/client.ts';
 import { connections } from '../../copy/connections.ts';
 import { useConnections, useTestConnection } from '../connections/api.ts';
-import type { ConnectionState, ConnectionView, OwnerStep } from './connections-types.ts';
+import type { ConnectionState, ConnectionView, OwnerStep } from '@roofline/shared';
 import styles from './ServicesSection.module.css';
 
 /** The keys file's name on the owner's own computer. It is a name, not a word on screen, so it lives here and not in the copy. */

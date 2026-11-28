@@ -7,7 +7,7 @@ import { errors } from '../../copy/errors.ts';
 import { settings } from '../../copy/settings.ts';
 import { ServiceBanner } from '../connections/ServiceBanner.tsx';
 import { formErrors } from '../auth/formErrors.ts';
-import type { ServiceId } from './connections-types.ts';
+import type { ServiceId } from '@roofline/shared';
 import { ConnectionTag, type ConnectionState } from './ConnectionTag.tsx';
 import {
   useAdAccounts,

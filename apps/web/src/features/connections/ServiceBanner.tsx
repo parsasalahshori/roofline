@@ -1,6 +1,6 @@
 import { Banner, UiLink } from '@roofline/ui';
 import { connections } from '../../copy/connections.ts';
-import type { ServiceId } from '../settings/connections-types.ts';
+import type { ServiceId } from '@roofline/shared';
 import { useConnection } from './api.ts';
 
 /** Where the owner goes to fix it. */
