@@ -75,7 +75,7 @@ function publicAddressSet(config: Config): boolean {
 
 const publicAddressStep = (config: Config, what: string): OwnerStep => ({
   id: 'public_address',
-  text: `Give the app a public address (a tunnel for the local demo, or the hosted site) and set PUBLIC_BASE_URL to it, so ${what} can reach it.`,
+  text: `Give the app a public address (a tunnel for the local demo, or the hosted site) and set PUBLIC_BASE_URL to it, so ${what} can reach it. This computer\'s own address cannot be reached from outside: start a tunnel and paste its address as PUBLIC_BASE_URL (and, for calls, as RELAY_PUBLIC_URL with wss://).`,
   done: publicAddressSet(config),
 });
 
@@ -117,7 +117,7 @@ export const SERVICES: readonly ServiceDef[] = [
       step('test_caller_number', 'Own a test caller number in Twilio and paste it as TWILIO_TEST_CALLER_NUMBER.', settingPresent(config, 'TWILIO_TEST_CALLER_NUMBER')),
       step(
         'voices',
-        'Pick the four Front Desk voices and paste them as FRONT_DESK_VOICE_MAYA, FRONT_DESK_VOICE_CLAIRE, FRONT_DESK_VOICE_DANIEL and FRONT_DESK_VOICE_MARCUS.',
+        'Optional: pick the four Front Desk voices (until then calls use Twilio\'s default voice) and paste them as FRONT_DESK_VOICE_MAYA, FRONT_DESK_VOICE_CLAIRE, FRONT_DESK_VOICE_DANIEL and FRONT_DESK_VOICE_MARCUS.',
         ['FRONT_DESK_VOICE_MAYA', 'FRONT_DESK_VOICE_CLAIRE', 'FRONT_DESK_VOICE_DANIEL', 'FRONT_DESK_VOICE_MARCUS'].every((n) => settingPresent(config, n)),
       ),
       ...(config.DEMO_MODE
