@@ -116,7 +116,9 @@ function imageHashOf(body: unknown): string {
  * If a step after the campaign fails, the campaign is deleted (best effort) so a retry's findCampaign
  * does not reuse a half-built campaign.
  */
-export async function createCampaign(http: MetaHttp, c: MetaCreate): Promise<{ campaignId: string }> {
+export async function createCampaign(http: MetaHttp, c: MetaCreate, pageId: string | undefined): Promise<{ campaignId: string }> {
+  // The ad is posted as a Facebook Page; without one Meta refuses the creative after the campaign exists. Stop first.
+  if (!pageId) throw new AdPlatformError('other');
   const account = accountPath(c.accountId);
   const days = daysBetween(c.startDate, c.endDate);
   const link = c.landingUrl;
@@ -156,6 +158,7 @@ export async function createCampaign(http: MetaHttp, c: MetaCreate): Promise<{ c
     const creative = await http.post(`${account}/adcreatives`, {
       name: c.nameTag,
       object_story_spec: {
+        page_id: pageId,
         link_data: {
           image_hash: imageHash,
           link,

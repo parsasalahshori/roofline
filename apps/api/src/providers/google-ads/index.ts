@@ -55,8 +55,11 @@ export function googleAdsFor(
     findCampaign: (customerId, nameTag) =>
       campaigns.findCampaign(customerId, nameTag),
     createCampaign: (c) => campaigns.createCampaign(c),
-    setStatus: (customerId, campaignId, s) =>
-      campaigns.setStatus(customerId, campaignId, s),
+    // DEMO_MODE (plan D3): the demo's made-up storms must never spend real money, so a campaign stays PAUSED.
+    setStatus: async (customerId, campaignId, s) => {
+      if (config.DEMO_MODE && s === 'active') return;
+      await campaigns.setStatus(customerId, campaignId, s);
+    },
     stats: (customerId, campaignId) => report.stats(customerId, campaignId),
   };
 }

@@ -14,7 +14,7 @@ import { EagleViewNormalizeError, normalizeEagleView } from './normalize.ts';
  * EagleView "delivery product" id for the standard digital delivery. v1 used this value; confirm it
  * with EagleView at partner onboarding and change it here if their catalogue differs.
  */
-const DELIVERY_PRODUCT_ID = 8;
+export const DELIVERY_PRODUCT_ID = 8;
 
 /** A price quote is valid for this long (v1: ten minutes). */
 const PRICE_TTL_MS = 10 * 60 * 1000;
@@ -171,8 +171,8 @@ export class EagleViewOrders implements ExactReports {
   }
 }
 
-const PRICE_KEYS: readonly string[] = ['Total', 'TotalPrice'];
-const COST_KEYS: readonly string[] = ['Cost', 'TotalPrice', 'Total'];
+export const PRICE_KEYS: readonly string[] = ['Total', 'TotalPrice'];
+export const COST_KEYS: readonly string[] = ['Cost', 'TotalPrice', 'Total'];
 
 /** A refusal where EagleView clearly created no order. Ambiguous kinds (network, 5xx, 429, bad body) are not refusals. */
 function isClearRefusal(err: EagleViewHttpError): boolean {

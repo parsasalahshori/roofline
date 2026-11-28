@@ -17,6 +17,59 @@ export class EagleViewHttpError extends Error {
 export type EagleViewResponse = { status: number; body: unknown };
 
 const TOKEN_URL = 'https://apicenter.eagleview.com/oauth2/v1/token';
+
+/**
+ * The token address for an environment. EagleView serves both from one sign-in host (the sandbox or production
+ * choice is made by which key pair you hold and by the API host); keeping it a function means a separate sandbox
+ * address, if EagleView gives one at onboarding, changes only this line.
+ */
+export function eagleViewTokenUrl(env: 'sandbox' | 'production'): string {
+  void env;
+  return TOKEN_URL;
+}
+
+/**
+ * The Connections test: asks for a token and nothing else (no order, no price). Returns EagleView's own error text
+ * when it refuses. The provider's words are for the owner to read here; they are never used elsewhere.
+ */
+export async function probeEagleViewToken(o: {
+  clientId: string;
+  clientSecret: string;
+  env: 'sandbox' | 'production';
+  fetch: typeof fetch;
+}): Promise<{ ok: true } | { ok: false; status: number; reason: string }> {
+  const basic = Buffer.from(`${o.clientId}:${o.clientSecret}`).toString('base64');
+  const res = await o.fetch(eagleViewTokenUrl(o.env), {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: 'grant_type=client_credentials',
+    redirect: 'error',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const text = await res.text().catch(() => '');
+  if (res.ok) {
+    try {
+      if (typeof (JSON.parse(text) as { access_token?: unknown }).access_token === 'string') return { ok: true };
+    } catch {
+      /* falls through to the refusal below */
+    }
+    return { ok: false, status: res.status, reason: 'EagleView answered but sent no token.' };
+  }
+  let reason = '';
+  try {
+    const body = JSON.parse(text) as Record<string, unknown>;
+    for (const k of ['error_description', 'message', 'error', 'detail']) {
+      const v = body[k];
+      if (typeof v === 'string' && v.trim() !== '') {
+        reason = v.trim();
+        break;
+      }
+    }
+  } catch {
+    reason = text.slice(0, 200).trim();
+  }
+  return { ok: false, status: res.status, reason: reason || res.statusText || 'no reason given' };
+}
 const TIMEOUT_MS = 15_000;
 /** Refresh this long before the provider's stated expiry. */
 const EXPIRY_MARGIN_S = 60;
@@ -156,7 +209,7 @@ export class EagleViewHttp {
 
   private async fetchToken(): Promise<string> {
     const basic = Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64');
-    const res = await this.fetchRaw(TOKEN_URL, {
+    const res = await this.fetchRaw(eagleViewTokenUrl(this.env), {
       method: 'POST',
       headers: {
         Authorization: `Basic ${basic}`,
