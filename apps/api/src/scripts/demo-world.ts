@@ -960,7 +960,8 @@ export async function seedDemoWorld(pools: Pools, ownerUrl: string, now: Date, o
           expiresAt: ahead(2 * DAY),
           steps: [{ type: 'send_personal_texts', payload: { purpose: 'informational', kind: 'lead', messages, dedupePrefix: 'demo:follow_ups' } }],
         },
-        { now: ago(40 * MINUTE), ip: null, allowInternalStepTypes: true },
+        // Made yesterday, so today's Run now has its own plan to make (one Follow-up plan a day).
+        { now: ago(26 * HOUR), ip: null, allowInternalStepTypes: true },
       );
 
       // The Scheduler's weather move: an install 3 days out, rain forecast, moved to day 6.

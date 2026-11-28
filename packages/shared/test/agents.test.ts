@@ -109,7 +109,6 @@ describe('isPaused (Ruling GX-E)', () => {
   const when = new Date('2026-05-01T12:00:00Z');
   test.each([
     ['storm_scout', null, false],
-    ['estimator', null, false],
     ['front_desk', null, false],
     ['storm_scout', { pausedAt: null }, false],
     ['estimator', { pausedAt: null }, false],
@@ -118,6 +117,7 @@ describe('isPaused (Ruling GX-E)', () => {
     ['estimator', { pausedAt: when }, true],
     ['front_desk', { pausedAt: when }, true],
     ['claims', null, true],
+    ['estimator', null, true],
     ['scheduler', null, true],
     ['follow_up', null, true],
     ['claims', { pausedAt: null }, false],
