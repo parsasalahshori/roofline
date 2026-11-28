@@ -1,8 +1,7 @@
 import type { CalendarProvider } from '@roofline/shared';
 import type { Config } from '../config.ts';
 import type { LiveResult } from '../connections/live-tests.ts';
-import { GOOGLE_TOKEN_URL } from '../providers/google-calendar-http.ts';
-import { MICROSOFT_TOKEN_URL } from '../providers/microsoft-calendar.ts';
+import { GOOGLE_TOKEN_URL, MICROSOFT_TOKEN_URL } from '../providers/oauth-endpoints.ts';
 
 /*
  * Tells whether a calendar OAuth client id and secret are a valid pair, without any user data and without a sign-in:

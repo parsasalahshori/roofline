@@ -12,7 +12,8 @@ import {
 } from './calendar.ts';
 
 const AUTH = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
-export const MICROSOFT_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+import { MICROSOFT_TOKEN_URL } from './oauth-endpoints.ts';
+export { MICROSOFT_TOKEN_URL };
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 
 export const MICROSOFT_CALENDAR_SCOPES = ['offline_access', 'User.Read', 'Calendars.ReadWrite'];

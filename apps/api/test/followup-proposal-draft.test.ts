@@ -92,6 +92,6 @@ describe('draftProposalTexts', () => {
   });
 
   test('empty input', async () => {
-    expect(await draftProposalTexts(new ScriptedLlm(), 'Acme', [])).toEqual({ texts: [], anyTemplate: false });
+    expect(await draftProposalTexts(new ScriptedLlm(), 'Acme', [])).toEqual({ texts: [], anyTemplate: false, failures: [] });
   });
 });
