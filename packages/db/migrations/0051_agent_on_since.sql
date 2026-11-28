@@ -1,0 +1,1 @@
+ALTER TABLE "agent_settings" ADD COLUMN "on_since" timestamp with time zone;

@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import {
   agentCompanyFacts,
   agentTasks,
   g1AgentOn,
+  getAgentSettings,
   getMeasurementBasics,
   jobs,
   measurements,
@@ -29,6 +30,8 @@ import { localParts } from '../schedule.ts';
  * per house. It never sends anything: approving the task only closes it, and the draft waits on the job.
  * - At most ESTIMATOR_AGENT_DAILY_CAP houses per company per local day (Google's free quota); a house that could not
  *   be measured counts, and becomes a finished note with the reason, never a retry loop.
+ * - Only leads made AFTER the agent was switched on (agent_settings.on_since) are looked at, so switching it on never
+ *   measures a backlog (and the demo's seeded leads are never measured). The 14-day window and the cap still apply.
  * - A job with an estimator task of either kind is never looked at again, so a second run makes nothing.
  */
 
@@ -81,7 +84,10 @@ async function findCandidates(deps: AppDeps, companyId: string, now: Date): Prom
       );
     const remaining = Math.max(0, cap - (used?.n ?? 0));
     if (remaining === 0) return { list: [], on: true, remaining };
-    const since = new Date(now.getTime() - LOOKBACK_DAYS * DAY_MS);
+    // No stored switch-on time (an older row): nothing is picked up until the agent is switched on again.
+    const settings = await getAgentSettings(tx, ctx, 'estimator');
+    if (settings?.onSince == null) return { list: [], on: true, remaining };
+    const since = new Date(Math.max(now.getTime() - LOOKBACK_DAYS * DAY_MS, settings.onSince.getTime()));
     const rows = await tx
       .select({ jobId: jobs.id, propertyId: jobs.propertyId, address: properties.addressLine })
       .from(jobs)
@@ -92,7 +98,7 @@ async function findCandidates(deps: AppDeps, companyId: string, now: Date): Prom
           eq(jobs.stage, 'lead'),
           isNull(jobs.archivedAt),
           isNull(properties.archivedAt),
-          gte(jobs.createdAt, since),
+          gt(jobs.createdAt, since),
           sql`btrim(${properties.addressLine}) <> ''`,
           sql`not exists (select 1 from ${measurements} m where m.company_id = ${jobs.companyId} and m.property_id = ${jobs.propertyId})`,
           sql`not exists (select 1 from ${agentTasks} t where t.company_id = ${jobs.companyId} and t.agent = 'estimator' and t.subject_type = 'job' and t.subject_id = ${jobs.id})`,

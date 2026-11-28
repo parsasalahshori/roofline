@@ -200,13 +200,14 @@ describe('runAgenda', () => {
 
   test('a mailer that only logs does not mark the day as sent; a real one sends it later', async () => {
     await seedVisit(A(), t.seed.a.owner.userId, { name: 'Olson', address: '11 Early Ln', notes: 'n', start: tue(9), end: tue(10) });
-    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const logOnly = new ConsoleMailer(false);
-    const send = vi.spyOn(logOnly, 'send').mockResolvedValue();
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const send = vi.spyOn(logOnly, 'send');
 
     await runAgenda({ ...t.deps, mailer: logOnly }, A(), META);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('email is not set up'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('agenda email was not sent'));
     expect(await dbAudit(t, A(), 'agenda.email_sent')).toEqual([]);
 
     // Postmark arrives later the same evening: the agenda is still owed, and goes out.

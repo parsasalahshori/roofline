@@ -647,11 +647,14 @@ export const DEMO_REVIEW_LINK = 'https://g.page/r/summit-ridge-roofing/review';
  */
 export async function enableDemoAgents(q: Query, companyId: string, now: Date): Promise<void> {
   await q(
-    `insert into agent_settings (company_id, agent, paused_at, created_at, updated_at)
-     select $1::uuid, a, null, $2::timestamptz, $2::timestamptz from unnest($3::text[]) as a
+    `insert into agent_settings (company_id, agent, paused_at, on_since, created_at, updated_at)
+     select $1::uuid, a, null, $2::timestamptz, $2::timestamptz, $2::timestamptz from unnest($3::text[]) as a
      on conflict (company_id, agent) do nothing`,
     [companyId, now, [...DEMO_AGENTS_ON]],
   );
+  // An agent that is on but has no stored switch-on time (a demo made before it existed): it starts counting now, so the
+  // seeded leads (all older) are never measured by the Estimator.
+  await q(`update agent_settings set on_since = $2 where company_id = $1 and paused_at is null and on_since is null`, [companyId, now]);
   await q(`update company_settings set review_link = $2 where company_id = $1 and (review_link is null or btrim(review_link) = '')`, [companyId, DEMO_REVIEW_LINK]);
 }
 

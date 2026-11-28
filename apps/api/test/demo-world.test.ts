@@ -158,6 +158,15 @@ describe('the demo world', () => {
       expect(on.find((r) => r.agent === agent), agent).toMatchObject({ paused_at: null });
     }
     expect((await owner.query(`select review_link from company_settings where company_id = $1`, [first.companyId])).rows[0].review_link).toBe(DEMO_REVIEW_LINK);
+    // The Estimator is on from the seed time, so no seeded lead was made after it: the demo never measures them by itself.
+    const newer = (
+      await owner.query(
+        `select count(*)::int as n from jobs j join agent_settings a on a.company_id = j.company_id and a.agent = 'estimator'
+          where j.company_id = $1 and j.created_at > a.on_since`,
+        [first.companyId],
+      )
+    ).rows[0] as { n: number };
+    expect(newer.n).toBe(0);
 
     const second = await seedDemoWorld(t.deps.pools, ownerUrl, now, { encryptionKey: TEST_ENCRYPTION_KEY });
     expect(second).toEqual({ created: false, companyId: first.companyId, counts: first.counts });

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   agentTasks,
@@ -72,10 +72,12 @@ const withCap = (cap: number) => ({ ...t.deps, config: { ...t.deps.config, ESTIM
 describe('runEstimatorAutoDraft', () => {
   beforeEach(async () => {
     t = await makeTestApp();
-    t.clock.set(NOW);
+    // Switched on 20 days ago: every lead of these tests (at most 14 days old) was made after it.
+    t.clock.set(new Date(NOW.getTime() - 20 * DAY));
     seq = 0;
     await seedFootprintFixture(t.deps.pools, [0, 1, 2, 3].map((n) => ({ sourceRef: `est-${n}`, ring: ringAt(lngOf(n)) })));
     await agentOn(true);
+    t.clock.set(NOW);
   });
 
   test('a new lead is measured, a draft proposal is made, and one Need-your-OK task is made for the house', async () => {
@@ -123,6 +125,33 @@ describe('runEstimatorAutoDraft', () => {
     t.clock.set(new Date(NOW.getTime() + DAY));
     await runEstimatorAutoDraft(withCap(2), A(), META);
     expect(await tasksOf(AUTO_DRAFT_KIND)).toHaveLength(3);
+  });
+
+  test('leads made before the agent was switched on are ignored; a new lead after it is measured', async () => {
+    await agentOn(false);
+    // Switched on 2 days ago: a lead from 5 days ago is older than that, one from 1 day ago is newer.
+    t.clock.set(new Date(NOW.getTime() - 2 * DAY));
+    await agentOn(true);
+    t.clock.set(NOW);
+    await seedLead(0, 5);
+    const fresh = await seedLead(1, 1);
+
+    await runEstimatorAutoDraft(t.deps, A(), META);
+
+    const made = await tasksOf(AUTO_DRAFT_KIND);
+    expect(made.map((m) => m.subjectId)).toEqual([fresh.jobId]);
+    expect(await measurementCount()).toBe(1);
+    // Switching on again while it is on keeps the first time, so the old lead stays out.
+    await agentOn(true);
+    await runEstimatorAutoDraft(t.deps, A(), META);
+    expect(await tasksOf(AUTO_DRAFT_KIND)).toHaveLength(1);
+  });
+
+  test('an agent on with no stored switch-on time picks up nothing', async () => {
+    await seedLead(0, 1);
+    await inCompany(t, A(), (tx) => tx.execute(sql`update agent_settings set on_since = null where agent = 'estimator'`));
+    await runEstimatorAutoDraft(t.deps, A(), META);
+    expect(await tasksOf(AUTO_DRAFT_KIND)).toHaveLength(0);
   });
 
   test('a paused Estimator does nothing', async () => {

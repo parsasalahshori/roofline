@@ -11,6 +11,7 @@ import {
   zoneDayStart,
 } from '@roofline/db';
 import type { AppointmentView } from '@roofline/shared';
+import { mailWasSent } from '../../mailer.ts';
 import type { AppDeps } from '../../app.ts';
 import type { JobMeta } from '../../jobs/queue.ts';
 import { systemCtx } from '../common.ts';
@@ -149,10 +150,10 @@ export async function runAgenda(deps: AppDeps, companyId: string, meta: JobMeta)
           jobId: a.jobId,
         })),
       });
-      await deps.mailer.send({ to: member.email, subject, text });
+      const outcome = await deps.mailer.send({ to: member.email, subject, text });
       // A mailer that only logs did not send: the day is not recorded as sent, so a real mailer still sends it later.
-      if (deps.mailer.configured === false) {
-        console.warn('[scheduler] agenda: email is not set up (no Postmark token); the agenda was not sent and is not marked as sent.');
+      if (!mailWasSent(outcome)) {
+        console.warn('[scheduler] agenda: the agenda email was not sent (email is not connected, or the address is a held demo contact) and is not marked as sent.');
         continue;
       }
       await withTenant(deps.pools, ctx, (tx) => recordAgendaSent(tx, ctx, member.userId, today, now));
