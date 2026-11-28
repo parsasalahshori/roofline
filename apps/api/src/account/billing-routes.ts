@@ -83,6 +83,7 @@ export function billingRoutes(deps: AppDeps): Router {
         planKey: facts.planKey,
         planName: plan?.name ?? null,
         trialEndsAt: facts.trialEndsAt ? facts.trialEndsAt.toISOString() : null,
+        configured: deps.billing.configured,
         hasPaymentMethod: hasPaymentMethod({ stripeSubscriptionId: facts.stripeSubscriptionId, status: facts.status }),
         canOpenPortal: facts.stripeCustomerId !== null,
         periodStart: periodStart.toISOString(),

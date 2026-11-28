@@ -22,6 +22,7 @@ import { decideEmail, type EmailGateDecision, type EmailGateRequest } from '@roo
 import { renderStormTemplate, stepTypes, stormDayLabel } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
 import type { Config } from '../config.ts';
+import { currentDemoRail } from '../messaging/demo-rail.ts';
 import { batchResult, QUEUED_TOO_LONG_MS } from '../messaging/outbound.ts';
 import { signUnsubscribeToken } from '../public/unsubscribe-token.ts';
 import { unsubscribeKey } from '../public/unsubscribe-key.ts';
@@ -135,6 +136,8 @@ export async function buildEmailGate(
     sentLast7Days,
     now,
     timeZone: recipient.timezone ?? facts.timezone,
+    // Demo safety rail: under DEMO_MODE with real email, only LIVE_TEST_EMAILS are sent; the rest are held here.
+    ...(currentDemoRail().emails ? { demoRail: currentDemoRail().emails ?? undefined } : {}),
   };
   return {
     req,

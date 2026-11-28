@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, Providers } from '../src/app/providers.tsx';
+import { connections } from '../src/copy/connections.ts';
 import { mapCopy } from '../src/copy/map.ts';
 import { MapView } from '../src/shell/map/MapView.tsx';
 
@@ -244,6 +245,18 @@ afterEach(() => {
 });
 
 describe('MapView', () => {
+  it('says once, quietly, that the map is the basic one when the build has no map key', async () => {
+    renderMap();
+    expect(await screen.findByText(connections.basicMap)).toBeInTheDocument();
+  });
+
+  it('says nothing about a map key when the build has one', async () => {
+    vi.stubEnv('VITE_MAPTILER_KEY', 'test-map-key');
+    renderMap();
+    await waitFor(() => expect(fake.FakeMap.instances.length).toBeGreaterThan(0));
+    expect(screen.queryByText(connections.basicMap)).not.toBeInTheDocument();
+  });
+
   it('keeps the foot of a small map to a third of its height, and never less than the even 40px', async () => {
     areaBody = { serviceArea: null, bounds: [-97.1, 32.5, -96.4, 33.1] };
     // 240px tall: a third is 80px; 90px tall: a third is 30px, so the even 40px holds

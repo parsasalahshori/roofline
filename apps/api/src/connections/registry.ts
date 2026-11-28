@@ -26,6 +26,8 @@ interface Health {
   lastError: { at: Date; message: string; seq: number } | null;
   lastTest: { at: Date; ok: boolean; message: string } | null;
   lastOkSeq: number;
+  /** Owner steps a live test could see were done (or not), by step id; applied over the catalog's null. */
+  stepsDone: Record<string, boolean | null>;
 }
 
 let seq = 0;
@@ -34,7 +36,7 @@ const health = new Map<ServiceId, Health>();
 function healthOf(id: ServiceId): Health {
   let h = health.get(id);
   if (!h) {
-    h = { lastError: null, lastTest: null, lastOkSeq: 0 };
+    h = { lastError: null, lastTest: null, lastOkSeq: 0, stepsDone: {} };
     health.set(id, h);
   }
   return h;
@@ -140,7 +142,10 @@ async function describeOne(deps: RegistryDeps, def: ServiceDef, now: Date): Prom
     powers: [...def.powers],
     settings,
     missing,
-    ownerSteps: def.ownerSteps(config),
+    ownerSteps: def.ownerSteps(config).map((st) => {
+      const seen = h.stepsDone[st.id];
+      return seen === undefined || seen === null ? st : { ...st, done: seen };
+    }),
     lastError,
     lastTest: h.lastTest ? { at: h.lastTest.at.toISOString(), ok: h.lastTest.ok, message: h.lastTest.message } : null,
     testable: def.testable && LIVE_TESTS[def.id] !== undefined,
@@ -185,7 +190,7 @@ export async function testConnection(
   const missing = def.settings.filter((s) => (s.core ?? s.required) && !settingPresent(deps.config, s)).map((s) => s.name);
   if (missing.length > 0) throw new ConnectionTestUnavailableError(`Set ${missing.join(', ')} first.`);
   const at = deps.clock?.now() ?? new Date();
-  let result: { ok: boolean; message: string };
+  let result: { ok: boolean; message: string; stepsDone?: Record<string, boolean | null> };
   try {
     result = await test(deps.config, opts.fetch ?? defaultFetch ?? ((input, init) => fetch(input, init)));
   } catch (err) {
@@ -193,6 +198,7 @@ export async function testConnection(
   }
   const message = hideValues(deps.config, result.message);
   healthOf(id).lastTest = { at, ok: result.ok, message };
+  healthOf(id).stepsDone = result.stepsDone ?? {};
   if (result.ok) reportServiceOk(id);
   else reportServiceError(id, message, at);
   return describeOne(deps, def, at);

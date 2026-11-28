@@ -50,6 +50,9 @@ export class FakeCallControl implements CallControl {
     await this.enter('placeTestCall', [i]);
     return { callSid: sid('CA', ++this.counter) };
   }
+  async setVoiceUrlForMainNumber(e164: string, url: string, statusCallback: string): Promise<void> {
+    await this.enter('setVoiceUrlForMainNumber', [e164, url, statusCallback]);
+  }
   async setVoiceUrl(sub: SubaccountRef, phoneNumberSid: string, url: string, statusCallback: string): Promise<void> {
     await this.enter('setVoiceUrl', [sub, phoneNumberSid, url, statusCallback]);
   }

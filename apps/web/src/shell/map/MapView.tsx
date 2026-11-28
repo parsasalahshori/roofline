@@ -5,6 +5,8 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { UNSAFE_LocationContext } from 'react-router';
 import { useMapArea, useMapPins } from '../../api/hooks.ts';
 import type { PinsResult } from '../../api/types.ts';
+import { connections } from '../../copy/connections.ts';
+import { noMaptilerKey } from '../../features/connections/mapKey.ts';
 import { mapCopy } from '../../copy/map.ts';
 import { storm as stormCopy } from '../../copy/storm.ts';
 import { footprintTilesInBox } from '@roofline/shared';
@@ -410,6 +412,7 @@ export function MapView({ onOpen, onEstimate, pins: pinsAtStart = true }: MapVie
         {hailOn && storm.data?.stale === true ? <p className={styles.banner}>{stormCopy.staleBanner}</p> : null}
         {findingRoof ? <p className={styles.banner}>{mapCopy.findingRoof}</p> : null}
       </div>
+      {noMaptilerKey() ? <p className={styles.keyNote}>{connections.basicMap}</p> : null}
       <div role="group" aria-label={mapCopy.layersLabel} className={styles.controls}>
         <Button
           size="sm"

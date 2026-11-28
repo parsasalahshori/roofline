@@ -12,7 +12,7 @@ import {
 } from './calendar.ts';
 
 const AUTH = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
-const TOKEN = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+export const MICROSOFT_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 
 export const MICROSOFT_CALENDAR_SCOPES = ['offline_access', 'User.Read', 'Calendars.ReadWrite'];
@@ -390,7 +390,7 @@ export class MicrosoftCalendarApi implements CalendarApi {
 
   /** The token endpoint: only a revoked grant (invalid_grant, interaction_required) is a reconnect; anything else that fails is unavailable. */
   private async tokenRequest(params: Record<string, string>): Promise<JsonRecord> {
-    const res = await this.send(TOKEN, 'POST', FORM_HEADERS, new URLSearchParams(params).toString());
+    const res = await this.send(MICROSOFT_TOKEN_URL, 'POST', FORM_HEADERS, new URLSearchParams(params).toString());
     const body = await tryJson(res);
     if (!res.ok) {
       const code = isRecord(body) && typeof body.error === 'string' ? body.error : null;

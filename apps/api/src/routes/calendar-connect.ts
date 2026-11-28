@@ -16,6 +16,7 @@ import type { AppDeps } from '../app.ts';
 import { makeOAuthState, readOAuthState } from '../calendar/oauth-state.ts';
 import { pullConnection } from '../calendar/pull.ts';
 import { accessTokenFor, forgetCachedToken } from '../calendar/tokens.ts';
+import { reportServiceError, reportServiceOk } from '../connections/registry.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { CalendarAuthError, CalendarUnavailableError, type ExternalCalendar } from '../providers/calendar.ts';
 import { assertKnownFields, noNul, parse, TOO_LONG } from '../validate.ts';
@@ -52,6 +53,14 @@ const CalendarPatchBody = z.object({
 });
 
 const CONNECTION_FIELDS = ['calendarId'] as const;
+
+const SERVICE_FOR = { google: 'google_oauth', microsoft: 'microsoft_oauth' } as const;
+const PROVIDER_NAME = { google: 'Google', microsoft: 'Microsoft' } as const;
+
+/** The provider's OAuth error code ("redirect_uri_mismatch"): a short lowercase word is safe to log, anything else is dropped. */
+function safeOAuthCode(raw: unknown): string | null {
+  return typeof raw === 'string' && /^[a-z_]{1,60}$/.test(raw) ? raw : null;
+}
 
 /** Unknown provider names are not found; the provider list is the only truth. */
 function providerParam(raw: unknown): CalendarProvider {
@@ -178,6 +187,10 @@ export function calendarConnectRoutes(deps: AppDeps): Router {
     }
     const code = req.query.code;
     if (error !== undefined || typeof code !== 'string' || code === '') {
+      if (error !== undefined) {
+        const why = safeOAuthCode(error);
+        reportServiceError(SERVICE_FOR[provider], `${PROVIDER_NAME[provider]} refused the sign-in${why ? ` (${why})` : ''}. Check the return address and the app settings.`);
+      }
       res.redirect(302, settingsRedirect('failed'));
       return;
     }
@@ -218,8 +231,13 @@ export function calendarConnectRoutes(deps: AppDeps): Router {
       });
       // The row id survives a reconnect, so a token cached for the old grant must go.
       forgetCachedToken(savedId);
+      reportServiceOk(SERVICE_FOR[provider]);
       res.redirect(302, settingsRedirect('connected'));
     } catch (err) {
+      // A dead code is the person's to retry; anything else (the app or the secret not accepted, the service down) is the setup's.
+      if (!(err instanceof CalendarAuthError)) {
+        reportServiceError(SERVICE_FOR[provider], `${PROVIDER_NAME[provider]} would not finish the sign-in. Check the client id and secret, and that the return address is registered.`);
+      }
       // The provider's own words never reach the person or the log line; the error is handed over whole.
       deps.logError?.(err, req.path);
       res.redirect(302, settingsRedirect('failed'));

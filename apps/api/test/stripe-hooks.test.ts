@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { dbAudit, Actors } from './crm-helpers.ts';
+import { describeConnection, resetConnectionHealth } from '../src/connections/registry.ts';
 import { makeTestApp, type TestApp } from './helpers.ts';
 import { signedStripe } from './stripe-helpers.ts';
 import { addSmsCustomers, approvedBatch, DAYTIME, rowFor, stepMessages } from './sms-helpers.ts';
@@ -32,6 +33,7 @@ async function linkAcme(): Promise<void> {
 }
 
 beforeEach(async () => {
+  resetConnectionHealth();
   t = await makeTestApp();
   t.clock.set(DAYTIME);
   actors = new Actors(t);
@@ -231,6 +233,9 @@ describe('Stripe webhooks', () => {
     const res = await post(stripeEvent('invoice.payment_failed', { id: 'in_1', customer: 'cus_A' }));
     expect(res.status).toBe(503);
     expect(res.body).toEqual(NOT_SET_UP);
+    // ...and the Connections row hears about it.
+    const row = await describeConnection({ config: t.deps.config }, 'stripe');
+    expect(row.lastError?.message).toContain('STRIPE_WEBHOOK_SECRET');
 
     expect(await webhookCount()).toBe(0);
     expect(await company()).toEqual(before);

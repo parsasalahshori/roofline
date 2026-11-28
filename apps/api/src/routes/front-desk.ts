@@ -11,6 +11,7 @@ import {
 import type { AppDeps } from '../app.ts';
 import { readOnCallRows, writeOnCallOrder } from '../account/transfer-phone.ts';
 import { forwardingTestRoutes } from '../front-desk/forwarding-test.ts';
+import { frontDeskBlocker } from '../front-desk/readiness.ts';
 import { isReadOnlyStatus } from '../billing/read-only.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { ensureVoiceUrl } from '../jobs/scheduler/fd-health.ts';
@@ -113,6 +114,8 @@ export function frontDeskRoutes(deps: AppDeps): Router {
       const current = await getFrontDeskSettings(tx, ctx);
       // Only the switch from off to on is checked, so an owner's earlier override is not undone by a later edit.
       if (input.enabled && !current.enabled) {
+        const blocker = frontDeskBlocker(deps);
+        if (blocker !== null) throw new AppError(409, blocker, 'enabled');
         if (!current.hasVoiceNumber) throw new AppError(409, NEEDS_NUMBER, 'enabled');
         if (current.forwardingVerifiedAt === null && !(override === true && ctx.role === 'owner')) {
           throw new AppError(409, NEEDS_FORWARDING, 'enabled');

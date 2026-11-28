@@ -9,6 +9,8 @@ import {
 } from '@roofline/db';
 import { renderStageText, type OrderEvent, type OrderStageTemplate } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
+import { textingUnreachable } from '../messaging/email-fallback.ts';
+import { mailWasSent } from '../mailer.ts';
 import { buildGateRequest } from '../messaging/gate-request.ts';
 import { sendQueuedText, textStateFor } from '../messaging/outbound.ts';
 
@@ -48,7 +50,19 @@ export async function notifyOrderMove(
   });
   if (prepared === null) return { sms: 'off', email: 'off' };
   const render = (text: string) => renderStageText(text, prepared.values);
-  return { sms: await sendSms(deps, ctx, move, render(template.sms), now), email: await sendEmail(deps, ctx, move.customerId, prepared.customer, render(template.emailSubject), render(template.emailBody)) };
+  const smsText = render(template.sms);
+  const sms = await sendSms(deps, ctx, move, smsText, now);
+  let subject = render(template.emailSubject);
+  let text = render(template.emailBody);
+  // Texting cannot reach this customer (not connected, not registered, or the demo rail) and the stage has no email of
+  // its own: the text goes by email instead, so the customer still hears about the move.
+  const viaEmail = sms === 'texting-unavailable' && (subject.trim() === '' || text.trim() === '');
+  if (viaEmail) {
+    subject = `An update on your order from ${prepared.companyName}`;
+    text = smsText;
+  }
+  const email = await sendEmail(deps, ctx, move.customerId, prepared.customer, subject, text);
+  return { sms, email };
 }
 
 async function sendSms(
@@ -75,6 +89,7 @@ async function sendSms(
     switch (row.state.status) {
       case 'blocked':
         // Consent, do-not-contact, STOP, archived or a number that cannot get texts: the customer is not texted.
+        if (textingUnreachable(row.state.blockReason)) return 'texting-unavailable';
         return row.state.blockRule === 'consent' || row.state.blockRule === 'contact' ? 'skipped-no-consent' : 'failed';
       case 'failed':
         return 'failed';
@@ -102,8 +117,9 @@ async function sendEmail(
   if (to === undefined || to === '' || customer.doNotContact || subject.trim() === '' || text.trim() === '') return 'off';
   try {
     if (await withTenant(deps.pools, ctx, (tx) => isEmailOptedOut(tx, ctx, to))) return 'off';
-    await deps.mailer.send({ to, subject, text });
-    return 'sent';
+    const answer = await deps.mailer.send({ to, subject, text });
+    // Console mailer or the demo rail: the email was not sent, and the result says so.
+    return mailWasSent(answer) ? 'sent' : 'failed';
   } catch (err) {
     deps.logError?.(err, `backoffice-order-email:${customerId}`);
     return 'failed';

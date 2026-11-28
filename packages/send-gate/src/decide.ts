@@ -31,6 +31,12 @@ export type GateRequest = {
     /** D1 Front Desk: when the customer's text this reply answers arrived. Quiet hours do not delay an informational reply sent within 10 minutes of it. */
     inReplyToInboundAt?: Date;
   };
+  /**
+   * Set only under DEMO_MODE with real texting (the demo safety rail): the numbers that may get a real
+   * text, and the number test texts go out from (null when DEMO_TWILIO_NUMBER is not set). Any other
+   * recipient is held, never sent. Absent everywhere else, and then it changes nothing.
+   */
+  demoRail?: DemoTextRail;
   history: {
     dedupeAlreadySent: boolean;
     /**
@@ -40,6 +46,17 @@ export type GateRequest = {
     marketingSentAt: Date[];
   };
 };
+
+/** The demo safety rail for texts (see `GateRequest.demoRail`). */
+export type DemoTextRail = { testPhones: readonly string[]; senderNumber: string | null };
+
+/** Why a text is blocked until the carriers approve the company's registration. */
+export const REGISTRATION_REASON = 'Texting turns on after the phone carriers approve your registration.';
+
+/** Why a text to a made-up customer is held under the demo rail. Plain words: it is shown on the step and in the feed. */
+export const DEMO_CONTACT_TEXT_REASON = 'Held, not sent: this is a demo contact. Only your own test numbers get real texts.';
+/** Why a text to a test number is held when the demo has no number to send from. */
+export const DEMO_NUMBER_MISSING_REASON = 'Add DEMO_TWILIO_NUMBER to send test texts.';
 
 export type GateDecision =
   | { action: 'send' }
@@ -110,7 +127,7 @@ export function decide(req: GateRequest): GateDecision {
   }
 
   if (company.campaignStatus !== 'approved') {
-    return block('registration', 'Texting turns on after the phone carriers approve your registration.');
+    return block('registration', REGISTRATION_REASON);
   }
 
   if (recipient.phoneE164 == null || recipient.phoneE164.trim() === '') {
@@ -133,6 +150,12 @@ export function decide(req: GateRequest): GateDecision {
   }
   if (textable !== 'ok') {
     return block('contact', "This isn't a mobile number we can text.");
+  }
+
+  // The demo safety rail: a made-up customer is never texted for real, and a test number needs a number to send from.
+  if (req.demoRail !== undefined) {
+    if (!req.demoRail.testPhones.includes(recipient.phoneE164)) return block('contact', DEMO_CONTACT_TEXT_REASON);
+    if (req.demoRail.senderNumber === null) return block('contact', DEMO_NUMBER_MISSING_REASON);
   }
 
   const allowedConsent = informational ? INFORMATIONAL_CONSENT : MARKETING_CONSENT;

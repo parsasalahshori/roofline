@@ -1,5 +1,7 @@
 import type { ServiceId } from '@roofline/shared';
 import type { Config } from '../config.ts';
+import { oauthLiveTest } from '../calendar/oauth-probe.ts';
+import { stripeReadiness } from '../billing/stripe-live.ts';
 import { R2ObjectStore } from '../providers/r2.ts';
 
 /*
@@ -11,6 +13,8 @@ import { R2ObjectStore } from '../providers/r2.ts';
 export interface LiveResult {
   ok: boolean;
   message: string;
+  /** Owner steps (by catalog step id) the test could see were done or not; the registry shows them as `done`. */
+  stepsDone?: Record<string, boolean | null>;
 }
 
 export type LiveTest = (config: Config, fetchImpl: typeof fetch) => Promise<LiveResult>;
@@ -75,12 +79,12 @@ const postmark: LiveTest = async (config, fetchImpl) => {
   return { ok: true, message: 'The server token works.' };
 };
 
-/** Retrieve the balance (read-only). */
+/** Retrieve the balance (read-only), then the readiness check: plans, webhook endpoint, portal (billing/stripe-live.ts). */
 const stripe: LiveTest = async (config, fetchImpl) => {
   const res = await fetchImpl('https://api.stripe.com/v1/balance', { headers: { authorization: `Bearer ${config.STRIPE_SECRET_KEY ?? ''}` } });
   if (!res.ok) return refusal('Stripe', res);
   const body = (await res.json().catch(() => ({}))) as { livemode?: boolean };
-  return { ok: true, message: `The key works (${body.livemode ? 'live' : 'test'} mode).` };
+  return stripeReadiness(config, fetchImpl, `The key works (${body.livemode ? 'live' : 'test'} mode).`);
 };
 
 /** One geocode of a fixed public address (well inside the free daily allowance). */
@@ -130,6 +134,8 @@ export const LIVE_TESTS: Partial<Record<ServiceId, LiveTest>> = {
   twilio,
   postmark,
   stripe,
+  google_oauth: oauthLiveTest('google'),
+  microsoft_oauth: oauthLiveTest('microsoft'),
   geocodio,
   google_maps: googleMaps,
   r2,

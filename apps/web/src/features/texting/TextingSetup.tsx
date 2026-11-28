@@ -46,7 +46,9 @@ export function TextingSetup() {
     );
   }
 
-  const editing = data.state === 'not_started' || data.state === 'needs_fix';
+  // With Twilio not connected there is no form to fill in: the status panel says so (TextingStatus).
+  const unavailable = typeof data.unavailable === 'string' && data.state !== 'approved';
+  const editing = !unavailable && (data.state === 'not_started' || data.state === 'needs_fix');
   return (
     <div className={styles.page}>
       <Panel>

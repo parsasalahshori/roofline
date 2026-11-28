@@ -63,6 +63,7 @@ function billingView(overrides: Partial<BillingView> = {}): BillingView {
     planKey: null,
     planName: null,
     trialEndsAt: null,
+    configured: true,
     hasPaymentMethod: false,
     canOpenPortal: false,
     periodStart: '2026-10-01T00:00:00.000Z',

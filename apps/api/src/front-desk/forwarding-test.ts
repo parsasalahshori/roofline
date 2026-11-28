@@ -28,8 +28,9 @@ import { systemContext } from '../permissions.ts';
 
 const PHONE_FIRST = 'Add your business phone number in Settings → Company first.';
 const UNSUPPORTED_PHONE = 'The forwarding test only works with a US business phone number. Check the number in Settings → Company.';
-const TEST_CALLER_UNSET = "The forwarding test isn't available right now. Try again later.";
-const PLACE_FAILED = "We couldn't place the test call. Try again in a minute.";
+const TEST_CALLER_UNSET = 'The forwarding test cannot run yet: TWILIO_TEST_CALLER_NUMBER is not set. Add a Twilio number you own to the key file and restart.';
+const TWILIO_UNSET = 'The forwarding test cannot run yet: the Twilio keys (TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN) are not set. Add them to the key file and restart.';
+const PLACE_FAILED = "The forwarding test call could not be placed: Twilio did not accept it. Check the Twilio keys and that PUBLIC_BASE_URL is a public address, then try again in a minute.";
 const WAIT = 'Wait a minute before testing again.';
 const ROOFLINE_PHONE = 'The business phone in Settings → Company is a Roofline number. Enter the phone line your customers call.';
 const DAILY_LIMIT_REACHED = "You've run the forwarding test 10 times in the last day. Try again tomorrow.";
@@ -68,6 +69,7 @@ export function forwardingTestRoutes(deps: AppDeps): Router {
     const kind = textability(businessPhone);
     if (kind === 'toll_free' || kind === 'not_us') throw new AppError(422, UNSUPPORTED_PHONE, 'phone');
     if (await isRooflineNumber(deps, businessPhone)) throw new AppError(422, ROOFLINE_PHONE, 'phone');
+    if (!deps.callControl.configured) throw new AppError(503, TWILIO_UNSET);
     if (testCaller === undefined) throw new AppError(503, TEST_CALLER_UNSET);
 
     const id = await withTenant(pools, ctx, async (tx) => {

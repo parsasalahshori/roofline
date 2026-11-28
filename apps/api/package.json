@@ -19,6 +19,8 @@
     "smoke:texting": "tsx src/scripts/smoke/texting-real-brand.ts",
     "smoke:estimator": "tsx src/scripts/smoke/estimator.ts",
     "smoke:storm": "tsx src/scripts/smoke/storm.ts",
+    "smoke:calendar": "tsx src/scripts/smoke/calendar.ts",
+    "smoke:send": "tsx src/scripts/smoke/send.ts",
     "roof3d:check": "tsx src/scripts/roof-3d-check.ts",
     "roof3d:bench-candidates": "tsx src/scripts/roof-3d-bench-candidates.ts",
     "roof3d:bench-manifest": "tsx src/scripts/roof-3d-bench-manifest.ts",

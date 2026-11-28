@@ -313,6 +313,7 @@ export const backoffice = {
     sms: {
       sent: 'Text sent',
       'skipped-no-consent': 'Text not sent: no texting consent',
+      'texting-unavailable': 'Text not sent: texting is not set up for this customer',
       off: 'Text turned off',
       failed: 'Text failed to send',
     },

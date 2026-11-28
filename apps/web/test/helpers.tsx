@@ -53,7 +53,8 @@ export function stubApi(routes: Routes) {
       const key = `${init?.method ?? 'GET'} ${url}`;
       const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
       calls.push({ key, url, body });
-      const handler = routeFor(routes, key);
+      // The owner's screens ask what is connected (features/connections). Unless a test answers it, the answer is a quiet refusal, as for anyone who is not the owner.
+      const handler = routeFor(routes, key) ?? (key === 'GET /api/connections' ? () => ({ status: 403, body: { error: 'Not allowed.' } }) : undefined);
       if (!handler) unexpected.push(key);
       const { status = 200, body: replyBody } = handler
         ? handler({ body, url })

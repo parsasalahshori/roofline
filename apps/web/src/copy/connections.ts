@@ -2,6 +2,55 @@
 export const connections = {
   /** The one line about connections that is still to come. */
   later: 'More connections are coming with setup.',
+  /** Settings, Connections, Services: the outside services Roofline uses, and what each one needs. */
+  servicesTitle: 'Services',
+  servicesLoading: 'Loading your services…',
+  servicesLoadFailed: 'Your services could not be loaded.',
+  servicesSummary: (connected: number, total: number) => `${connected} of ${total} connected`,
+  servicesIntro: 'Each service works as soon as its key is added. Keys are never typed here.',
+  serviceStates: {
+    connected: 'Connected',
+    not_set: 'Not set up',
+    incomplete: 'Missing a setting',
+    refused: 'Key refused',
+  } satisfies Record<'connected' | 'not_set' | 'incomplete' | 'refused', string>,
+  /** Beside a service that runs on made-up data until its key is added. */
+  demoNote: 'Demo',
+  demoNoteLong: 'Using demo data until a key is added',
+  poweredLabel: 'Powers',
+  /** What to paste, and where. `file` is the keys file's name, given by the screen. */
+  pasteLabel: 'Add these settings',
+  pasteHere: (file: string) => `On this computer: add them to the file ${file} in the app's folder, then restart the demo.`,
+  pasteWebsite: 'On the website: add them in the Render service, under its Environment tab, then redeploy.',
+  stepsTitle: 'Still to do by you',
+  stepDone: 'Done',
+  stepNotDone: 'Not done',
+  stepCheck: 'Check yourself',
+  lastErrorLabel: 'Last problem',
+  lastTestLabel: 'Last test',
+  testOk: 'Worked',
+  testFailed: 'Did not work',
+  test: 'Test',
+  testing: 'Testing…',
+  testBusy: 'This service was just tested. Try again in a few seconds.',
+  testError: 'The test could not be run. Try again.',
+  /** Said once, in words, where a time is shown ('Dec 3, 2:15 PM'). */
+  atTime: (when: string) => `at ${when}`,
+  /** The banners that tell the owner a missing service is why a feature is off (shared/ServiceBanner). */
+  bannerLink: 'Open Connections',
+  bannerRefused: (label: string, reason: string) => `${label} refused its key. ${reason}`,
+  bannerRefusedPlain: (label: string) => `${label} refused its key.`,
+  agentsModel: 'Agents write from templates until the Anthropic key is added.',
+  agentsTexting: "Approved texts can't send until Twilio is connected.",
+  frontDeskModel: "The Front Desk can't think for callers until the Anthropic key is added.",
+  frontDeskTwilio: "The Front Desk can't answer calls or texts until Twilio is connected.",
+  billingStripe: "Plans can't be chosen until Stripe is connected.",
+  planDisabledWhy: "Not available until Stripe is connected.",
+  adsGoogle: 'Google Ads is not connected on our side yet, so ad accounts cannot be linked.',
+  adsMeta: 'Meta is not connected on our side yet, so ad accounts cannot be linked.',
+  exactNotSet: 'EagleView is not connected yet.',
+  /** The one quiet line on a map drawn without a map key. */
+  basicMap: 'Basic map: no map key in this build',
   /** The names of the two ad accounts, one name each everywhere. */
   googleAds: 'Google Ads',
   meta: 'Facebook and Instagram (Meta)',

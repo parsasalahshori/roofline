@@ -7,7 +7,10 @@ import { hasPaymentMethod } from '../billing/guards.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { requireCapability } from '../permissions.ts';
 import { policyUrls } from '../public/policy-urls.ts';
+import { TEXTING_UNAVAILABLE } from './texting/unavailable.ts';
 import { loadTextingCompany, textingView } from './texting/view.ts';
+
+export { TEXTING_UNAVAILABLE };
 
 /** Refused until the company has a card on file (texting registration has a carrier fee). */
 export const TEXTING_NEEDS_CARD = 'Add a card first. Texting registration has a carrier fee.';
@@ -43,6 +46,9 @@ export function textingRoutes(deps: AppDeps): Router {
   router.post('/registration', requireCapability('company_admin'), async (req, res) => {
     const { ctx, session } = req;
     const now = clock.now();
+
+    // Nothing could be sent to the carriers: say so now instead of saving a registration that waits forever.
+    if (!deps.registrar.configured) throw new AppError(503, TEXTING_UNAVAILABLE);
 
     // The 403s come first, so an office user or an unconfirmed owner is refused whatever the body says.
     if (!session.emailVerified) throw new AppError(403, MESSAGES.verifyEmailFirst);
