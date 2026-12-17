@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { draftBodyOk, FROM_TEMPLATE, localTimeToday, planExpiresAt, systemCtx } from '../src/agents/common.ts';
+import { draftBodyOk, FROM_TEMPLATE, modelFailureReason, templateSummary, localTimeToday, planExpiresAt, systemCtx } from '../src/agents/common.ts';
 
 const CT = 'America/Chicago';
 
@@ -68,5 +68,31 @@ describe('shared constants', () => {
   });
   test('FROM_TEMPLATE', () => {
     expect(FROM_TEMPLATE).toBe('Written from a template');
+  });
+});
+
+describe('templateSummary: reasons, not silence', () => {
+  const real = { DEMO_MODE: false, FAKE_PROVIDERS: false, ANTHROPIC_API_KEY: 'sk-ant-test-fake' } as never;
+  const noKey = { DEMO_MODE: false, FAKE_PROVIDERS: false } as never;
+  const demoNoKey = { DEMO_MODE: true, FAKE_PROVIDERS: false } as never;
+
+  test('no key (or the demo without one): one line saying to add the key', () => {
+    const line = 'Written from a template: add the Anthropic key to get written messages';
+    expect(templateSummary(noKey, ['whatever'])).toBe(line);
+    expect(templateSummary(demoNoKey)).toBe(line);
+  });
+
+  test('key set and a call failed: the first reason, in the service\'s words', () => {
+    expect(templateSummary(real, ['404: model: claude-opus-5-5', 'x'])).toBe('Written from a template: the model refused the request (404: model: claude-opus-5-5)');
+  });
+
+  test('key set, the model answered, the text failed our checks', () => {
+    expect(templateSummary(real, [])).toBe("Written from a template: the model's text did not pass the checks");
+  });
+
+  test('modelFailureReason keeps the text inside "Claude request failed (...)" and trims long messages', () => {
+    expect(modelFailureReason(new Error('Claude request failed (400: bad field)'))).toBe('400: bad field');
+    expect(modelFailureReason(new Error('Draft returned an unusable answer.'))).toBe('Draft returned an unusable answer.');
+    expect(modelFailureReason(new Error('x'.repeat(500))).length).toBe(140);
   });
 });

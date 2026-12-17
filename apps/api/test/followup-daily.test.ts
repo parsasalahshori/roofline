@@ -257,7 +257,7 @@ describe('lead follow-ups', () => {
     await run();
     const tasks = await tasksOf('follow_ups');
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]!.summary).toBe('Written from a template');
+    expect(tasks[0]!.summary).toBe('Written from a template: add the Anthropic key to get written messages');
     const [a, b] = slotsNow();
     const body = (await stepPayload(tasks[0]!.id)).messages[0]!.body;
     expect(body).toMatch(new RegExp(`^Hi Pat, it's .+ at .+\\. We can come look at your roof ${a} or ${b}\\. Reply with the one that works\\.$`));

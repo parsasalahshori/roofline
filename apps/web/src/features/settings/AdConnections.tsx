@@ -5,7 +5,9 @@ import { useMe } from '../../api/hooks.ts';
 import { connections } from '../../copy/connections.ts';
 import { errors } from '../../copy/errors.ts';
 import { settings } from '../../copy/settings.ts';
+import { ServiceBanner } from '../connections/ServiceBanner.tsx';
 import { formErrors } from '../auth/formErrors.ts';
+import type { ServiceId } from '@roofline/shared';
 import { ConnectionTag, type ConnectionState } from './ConnectionTag.tsx';
 import {
   useAdAccounts,
@@ -45,6 +47,9 @@ function stateOf(account: AdAccount | undefined): ConnectionState {
 
 type AdAccountCardProps = {
   heading: string;
+  /** The ad service our side must have connected before an account can be linked, and the line to say when it is not. */
+  service: ServiceId;
+  serviceText: string;
   steps: string[];
   /** What the platform calls an account's ID, and the ID as a person reads it. */
   idLabel: string;
@@ -56,7 +61,7 @@ type AdAccountCardProps = {
 };
 
 /** One platform's card: its state beside the title, the steps while there is something left to do, then the account and its controls. */
-function AdAccountCard({ heading, steps, idLabel, formatId, account, owner, connectForm }: AdAccountCardProps) {
+function AdAccountCard({ heading, service, serviceText, steps, idLabel, formatId, account, owner, connectForm }: AdAccountCardProps) {
   const toast = useToast();
   const check = useCheckAdAccount();
   const remove = useRemoveAdAccount();
@@ -79,6 +84,7 @@ function AdAccountCard({ heading, steps, idLabel, formatId, account, owner, conn
   return (
     <Panel title={heading} actions={<ConnectionTag state={stateOf(account)} />}>
       <div className={styles.body}>
+        <ServiceBanner service={service} text={serviceText} />
         {account ? (
           <>
             <dl className={form.facts}>
@@ -258,6 +264,8 @@ export function AdConnections() {
     <>
       <AdAccountCard
         heading={connections.googleAds}
+        service="google_ads"
+        serviceText={connections.adsGoogle}
         steps={[
           connections.googleStepId,
           // An ID that is not set up yet comes as an empty string as well as null: either one is "not yet"
@@ -273,6 +281,8 @@ export function AdConnections() {
       />
       <AdAccountCard
         heading={connections.meta}
+        service="meta_ads"
+        serviceText={connections.adsMeta}
         steps={[
           businessId ? connections.metaStepBusiness(businessId) : connections.metaStepBusinessSoon,
           connections.metaStepShare,

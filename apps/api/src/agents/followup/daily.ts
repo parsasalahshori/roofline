@@ -35,7 +35,7 @@ import type { AppDeps } from '../../app.ts';
 import type { JobMeta } from '../../jobs/queue.ts';
 import { createTask } from '../../tasks/service.ts';
 import { writeAgentNote } from '../notes.ts';
-import { FROM_TEMPLATE, planExpiresAt, systemCtx } from '../common.ts';
+import { planExpiresAt, systemCtx, templateSummary } from '../common.ts';
 import { localParts } from '../schedule.ts';
 import {
   draftLeadTexts,
@@ -255,7 +255,8 @@ async function runTexts(deps: AppDeps, ctx: TenantContext, company: Company, now
   const jobIds = new Map(prepared.leads.map((l) => [l.customerId, l.jobId]));
 
   const summaryParts: string[] = [];
-  if (anyTemplate) summaryParts.push(FROM_TEMPLATE);
+  const failures = [...(leadDraft?.failures ?? []), ...(proposalDraft?.failures ?? []), ...(reviewDraft?.failures ?? [])];
+  if (anyTemplate) summaryParts.push(templateSummary(deps.config, failures));
   if (proposalTexts.length > 0) {
     summaryParts.push(proposalTexts.length === 1 ? '1 proposal follow-up' : `${proposalTexts.length} proposal follow-ups`);
   }

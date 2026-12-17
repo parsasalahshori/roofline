@@ -940,6 +940,7 @@ function queueHandlers(over: Partial<JobHandlers> = {}): JobHandlers {
     'scheduler-agenda': async () => {},
     'scheduler-weather': async () => {},
     'followup-daily': async () => {},
+    'estimator-auto-draft': async () => {},
     // G1 Task 8
     'claims-reply': async () => {},
     // G1 Task 12
@@ -1100,6 +1101,7 @@ describe('SCHEDULES', () => {
       ['scheduler-agenda-schedule', '*/15 * * * *'],
       ['scheduler-weather-schedule', '*/15 * * * *'],
       ['followup-daily-schedule', '*/15 * * * *'],
+      ['estimator-auto-draft-schedule', '*/15 * * * *'],
       ['google-retention', '23 4 * * *'],
     ]);
   });

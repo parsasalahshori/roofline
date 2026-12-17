@@ -14,6 +14,11 @@ export function staleThresholdMinutes(
   return month >= 3 && month <= 8 ? cfg.HAIL_ALERT_STALE_MINUTES_SEASON : cfg.HAIL_ALERT_STALE_MINUTES_OFFSEASON;
 }
 
+/** When the newest processed hail grid arrived, or null when none ever did (also read by the connections registry). */
+export function newestHailAt(pools: Pick<AppDeps['pools'], 'system'>): Promise<Date | null> {
+  return newestProcessedRunAt(pools.system);
+}
+
 const COOLDOWN_MS = 6 * 60 * MINUTE_MS;
 const SERVICE_STARTED_AT = new Date();
 

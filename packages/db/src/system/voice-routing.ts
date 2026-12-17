@@ -32,6 +32,18 @@ export async function voiceRouteForNumber(system: Db, e164: string): Promise<Voi
   return { ...route, readOnly: status === 'trial_ended' || status === 'canceled' };
 }
 
+/** A company by its exact name -> its voice route; null when none. Only for the demo's own number (DEMO_TWILIO_NUMBER). */
+export async function voiceRouteForCompanyName(system: Db, name: string): Promise<VoiceNumberRoute | null> {
+  const [row] = await system
+    .select({ companyId: companies.id, companyName: companies.name, timezone: companies.timezone, status: companies.status })
+    .from(companies)
+    .where(eq(companies.name, name))
+    .limit(1);
+  if (!row) return null;
+  const { status, ...route } = row;
+  return { ...route, readOnly: status === 'trial_ended' || status === 'canceled' };
+}
+
 export type OnCallMember = { userId: string; phone: string; onCallOrder: number };
 
 /** Active memberships with transfer_phone_e164 and on_call_order both set, ordered by on_call_order asc then user id. */

@@ -31,10 +31,11 @@ const CHART = [
   '2026-10-12',
 ];
 const SCREEN = ['storm_scout', 'estimator', 'front_desk', 'claims', 'scheduler', 'follow_up'];
-const G1 = ['claims', 'scheduler', 'follow_up'];
+const G1 = ['claims', 'scheduler', 'follow_up', 'estimator'];
 const NOT_FOUND = "We couldn't find that.";
 const BAD_PERIOD = 'Please pick today, week, month or last90.';
-const ESTIMATOR_RULE = 'When you type an address, I measure the roof and draft a three-option proposal. I order exact reports only when you approve.';
+const ESTIMATOR_RULE =
+  'When a new lead or request comes in with an address, I measure the roof and draft a three-option proposal for your OK. I also do it when you type an address. I never send anything on my own, and I order exact reports only when you approve.';
 
 let t: TestApp;
 let who: Actors;
@@ -162,7 +163,7 @@ describe('GET /api/agents (overview)', () => {
 
   test('an empty company shows every launch agent as on, with a zero-filled 14-day chart', async () => {
     const body = await overview(await who.as('owner'));
-    for (const agent of ['storm_scout', 'estimator', 'front_desk']) {
+    for (const agent of ['storm_scout', 'front_desk']) {
       const card = cardOf(body, agent);
       expect(card.status, agent).toBe('on');
       expect(card.finishedToday).toBe(0);
@@ -234,7 +235,7 @@ describe('GET /api/agents (overview)', () => {
     const owner = await who.as('owner');
     const body = await overview(owner);
     for (const agent of G1) expect(cardOf(body, agent).status, agent).toBe('paused');
-    for (const agent of ['storm_scout', 'estimator', 'front_desk']) expect(cardOf(body, agent).status, agent).not.toBe('paused');
+    for (const agent of ['storm_scout', 'front_desk']) expect(cardOf(body, agent).status, agent).not.toBe('paused');
     for (const agent of G1) {
       const detail = await owner.get(`/api/agents/${agent}`);
       expect(detail.status).toBe(200);
@@ -308,7 +309,8 @@ describe('GET /api/agents/:agent (detail)', () => {
     const owner = await who.as('owner');
     const storm = await owner.get('/api/agents/storm_scout');
     expect(storm.body.runNow).toEqual({ kind: 'available', nextAllowedAt: null });
-    expect((await owner.get('/api/agents/estimator')).body.runNow).toEqual({ kind: 'works_when_asked' });
+    // The Estimator works by itself now (key-ready D5): Run now is a real button, like the other agents.
+    expect((await owner.get('/api/agents/estimator')).body.runNow).toEqual({ kind: 'available', nextAllowedAt: null });
     expect((await owner.get('/api/agents/front_desk')).body.runNow).toEqual({ kind: 'answers_calls' });
 
     await setSettings('storm_scout', { lastRunNowAt: '2026-10-12T17:00:00.000Z' });

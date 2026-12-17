@@ -20,6 +20,7 @@ import type { SessionInfo } from '../../auth/sessions.ts';
 import { AppError, MESSAGES } from '../../errors.ts';
 import { hasPaymentMethod } from '../../billing/guards.ts';
 import { policyUrls } from '../../public/policy-urls.ts';
+import { TEXTING_UNAVAILABLE } from './unavailable.ts';
 
 /** The company's row as texting needs it, and its active main number (e164, or null). */
 export async function loadTextingCompany(pools: Pools, ctx: TenantContext) {
@@ -117,5 +118,6 @@ export async function textingView(deps: AppDeps, ctx: TenantContext, session: Se
     needsPaymentMethod: !hasPaymentMethod({ stripeSubscriptionId: company.stripeSubscriptionId, status: company.status }),
     needsVerifiedEmail: !session.emailVerified,
     hostedPolicyUrls: policyUrls(deps.config, company.slug),
+    unavailable: deps.registrar.configured ? null : TEXTING_UNAVAILABLE,
   };
 }

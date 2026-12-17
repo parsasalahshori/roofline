@@ -163,6 +163,11 @@ export const createAdCampaignHandler: StepHandler = async (deps: AppDeps, ctx: T
   // The budget is US cents, so any other billing currency would be the wrong amount. Nothing is claimed or created.
   if (account.currency !== 'USD') return attention(NOT_USD);
   if (circles.length === 0) return attention(NO_AREA);
+  // Real Meta ads with no Facebook Page id: say so before any page, row or platform call.
+  if (platform === 'meta') {
+    const problem = deps.adsMeta.setupProblem?.() ?? null;
+    if (problem !== null) return attention(problem);
+  }
 
   // The landing page lives on the company host. Without POLICY_PAGES_DOMAIN there is none, so stop before
   // any page or platform call (the app host's /storm/:id is the SPA route, not the landing page).

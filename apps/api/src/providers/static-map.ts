@@ -1,4 +1,5 @@
 import type { Config } from '../config.ts';
+import { serviceMode } from '../connections/mode.ts';
 import { FakeStaticMap } from './fakes/static-map.ts';
 
 /** A still map image (PNG bytes) for the claim packet. */
@@ -54,8 +55,11 @@ export class MapTilerStaticMap implements StaticMap {
  * otherwise the unconfigured one. Tests and CI set no key, so they never call MapTiler.
  */
 export function createStaticMap(config: Config): StaticMap {
+  const mode = serviceMode(config, 'maptiler');
   const key = config.MAPTILER_SERVER_KEY;
-  if (key !== undefined && key !== '') return new MapTilerStaticMap({ key });
-  if (config.FAKE_PROVIDERS) return new FakeStaticMap();
+  const hasKey = key !== undefined && key !== '';
+  // A key with FAKE_PROVIDERS has always meant the real map here (from when DEMO_MODE forced FAKE_PROVIDERS); kept.
+  if (hasKey && (mode === 'real' || mode === 'fake')) return new MapTilerStaticMap({ key });
+  if (mode === 'demo' || mode === 'fake') return new FakeStaticMap();
   return new UnconfiguredStaticMap();
 }

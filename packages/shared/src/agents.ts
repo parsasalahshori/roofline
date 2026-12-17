@@ -66,8 +66,8 @@ export function isEditableBaselineKey(k: string): k is BaselineKey {
 /** Ruling AX-B: flipped to true by G1 Task 15. */
 export const G1_AGENTS_SHIPPED = true as boolean;
 
-/** The three G1 agents start paused: with no agent_settings row they are paused (Ruling GX-E). */
-export const G1_AGENTS = ['claims', 'scheduler', 'follow_up'] as const;
+/** The G1 agents start paused: with no agent_settings row they are paused (Ruling GX-E). The Estimator joined them when it started working by itself (key-ready plan D5). */
+export const G1_AGENTS = ['claims', 'scheduler', 'follow_up', 'estimator'] as const;
 
 /** Ruling GX-E, the one pause rule. G1 agents: no row = paused. Launch agents: no row = on. A row is paused when pausedAt is set. */
 export function isPaused(agent: Agent, row: { pausedAt: Date | null } | null): boolean {

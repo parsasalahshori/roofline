@@ -3,7 +3,7 @@ import type { AppDeps } from '../../app.ts';
 import type { JobMeta } from '../../jobs/queue.ts';
 import { LlmUnavailableError, MAX_DRAFT_JOBS, type JobFacts } from '../../providers/llm.ts';
 import { createTask } from '../../tasks/service.ts';
-import { draftBodyOk, FROM_TEMPLATE, planExpiresAt, systemCtx } from '../common.ts';
+import { draftBodyOk, modelFailureReason, planExpiresAt, systemCtx, templateSummary } from '../common.ts';
 import { localParts } from '../schedule.ts';
 
 const MAX_BODY = 300;
@@ -75,6 +75,7 @@ export async function runReminders(deps: AppDeps, companyId: string, meta: JobMe
     };
   });
   const drafted = new Map<string, string>();
+  const failures: string[] = [];
   for (let i = 0; i < facts.length; i += MAX_DRAFT_JOBS) {
     const chunk = facts.slice(i, i + MAX_DRAFT_JOBS);
     try {
@@ -82,6 +83,7 @@ export async function runReminders(deps: AppDeps, companyId: string, meta: JobMe
       if (!res.refused) for (const t of res.texts) if (!drafted.has(t.jobId)) drafted.set(t.jobId, t.body);
     } catch (err) {
       if (!(err instanceof LlmUnavailableError)) throw err;
+      failures.push(modelFailureReason(err));
     }
   }
 
@@ -113,7 +115,7 @@ export async function runReminders(deps: AppDeps, companyId: string, meta: JobMe
         agent: 'scheduler',
         kind: 'reminders',
         title: `Reminders for tomorrow (${messages.length} texts)`,
-        summary: usedTemplate ? FROM_TEMPLATE : "Drafted for tomorrow's visits.",
+        summary: usedTemplate ? templateSummary(deps.config, failures) : "Drafted for tomorrow's visits.",
         expiresAt: planExpiresAt(today, 21, tz, now),
         steps,
       },

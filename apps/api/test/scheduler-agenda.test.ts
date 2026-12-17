@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   agentTasks,
   appointments,
@@ -10,6 +10,7 @@ import {
   setPaused,
   type TenantContext,
 } from '@roofline/db';
+import { ConsoleMailer } from '../src/mailer.ts';
 import { runAgenda } from '../src/agents/scheduler/agenda.ts';
 import type { JobMeta } from '../src/jobs/queue.ts';
 import { dbAudit, inCompany } from './crm-helpers.ts';
@@ -195,5 +196,24 @@ describe('runAgenda', () => {
       expect(m.text).not.toContain('bolt-note');
     }
     expect(mailTo(t.seed.b.owner.email)).toHaveLength(0);
+  });
+
+  test('a mailer that only logs does not mark the day as sent; a real one sends it later', async () => {
+    await seedVisit(A(), t.seed.a.owner.userId, { name: 'Olson', address: '11 Early Ln', notes: 'n', start: tue(9), end: tue(10) });
+    const logOnly = new ConsoleMailer(false);
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const send = vi.spyOn(logOnly, 'send');
+
+    await runAgenda({ ...t.deps, mailer: logOnly }, A(), META);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('agenda email was not sent'));
+    expect(await dbAudit(t, A(), 'agenda.email_sent')).toEqual([]);
+
+    // Postmark arrives later the same evening: the agenda is still owed, and goes out.
+    await runAgenda(t.deps, A(), META);
+    expect(mailTo(ownerEmail)).toHaveLength(1);
+    expect(await dbAudit(t, A(), 'agenda.email_sent')).toHaveLength(1);
+    log.mockRestore();
   });
 });

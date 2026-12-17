@@ -97,6 +97,16 @@ function recordingFetch(dir: string, saved: Promise<void>[]): typeof fetch {
 export type Check = { name: string; ok: boolean; required: boolean; hint: string };
 
 /** What the runbook needs from the environment. Pure: reads the config, prints nothing, never shows a value. */
+/** localhost, 127.0.0.1 or ::1 (a staging address on a .test name is still fine). */
+function pointsAtThisMachine(value: string): boolean {
+  try {
+    const host = new URL(value.replace(/^wss?:/, 'https:')).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
+  } catch {
+    return true;
+  }
+}
+
 export function preflightChecks(config: Config): Check[] {
   return [
     { name: 'ANTHROPIC_API_KEY', ok: Boolean(config.ANTHROPIC_API_KEY), required: true, hint: 'set the Claude API key' },
@@ -130,15 +140,28 @@ export function preflightChecks(config: Config): Check[] {
       required: true,
       hint: 'ConversationRelay needs a public wss:// address',
     },
+    {
+      name: 'RELAY_PUBLIC_URL is not this machine',
+      ok: !pointsAtThisMachine(config.RELAY_PUBLIC_URL),
+      required: config.NODE_ENV === 'production',
+      hint: 'Twilio cannot reach localhost: start a tunnel and use its wss:// address (required in production)',
+    },
     { name: 'FAKE_PROVIDERS is off', ok: !config.FAKE_PROVIDERS, required: true, hint: 'unset FAKE_PROVIDERS for a real run' },
     {
       name: 'R2 recording storage',
       ok: r2For(config) !== null,
       required: false,
-      hint: 'R2 is not wired into this build; the recording step of the runbook cannot be checked yet',
+      hint: 'set the R2_* settings: in production call recordings are kept in R2 and removed from Twilio, and without it they stay at Twilio',
     },
   ];
 }
+
+/** The Twilio console switches no setting can flip (d1-manual-smoke.md, "Before you start"): only the owner can. */
+export const CONSOLE_SWITCHES: readonly string[] = [
+  'Twilio console: switch on voice for the sub-accounts.',
+  "Twilio console: enable ConversationRelay and accept Twilio's AI/ML features addendum.",
+  'Twilio console: limit voice geo-permissions to the United States and Canada.',
+];
 
 const STATE: EngineStateSummary = {
   verified: false,
@@ -255,6 +278,7 @@ export async function main(argv: readonly string[], env: NodeJS.ProcessEnv, io: 
     if (args.mode === '--preflight') {
       const checks = preflightChecks(config);
       for (const check of checks) io.log(`${check.ok ? 'ok     ' : check.required ? 'MISSING' : 'note   '} ${check.name}${check.ok ? '' : `: ${check.hint}`}`);
+      for (const step of CONSOLE_SWITCHES) io.log(`owner   ${step}`);
       return checks.some((check) => check.required && !check.ok) ? 1 : 0;
     }
 

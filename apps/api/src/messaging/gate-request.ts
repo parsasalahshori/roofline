@@ -9,6 +9,7 @@ import {
 } from '@roofline/db';
 import type { GateRequest } from '@roofline/send-gate';
 import { type MessagePurpose, renderBody } from '@roofline/shared';
+import { currentDemoRail } from './demo-rail.ts';
 
 /*
  * Turns "text this customer this message" into everything the send gate (`decide`, in
@@ -111,6 +112,7 @@ export async function buildGateRequest(
           company: company.name,
         });
 
+  const demoRail = currentDemoRail().texts;
   return {
     toE164: phoneE164,
     archived: recipient.archived,
@@ -139,6 +141,8 @@ export async function buildGateRequest(
         replyToInboundAt: input.replyToInboundAt,
         ...(input.inReplyToInboundAt !== undefined && { inReplyToInboundAt: input.inReplyToInboundAt }),
       },
+      // Only under DEMO_MODE with real texting: a made-up customer is held (see demo-rail.ts).
+      ...(demoRail !== null && { demoRail }),
       history,
     },
   };

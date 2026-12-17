@@ -52,7 +52,7 @@ describe('reviewTemplate', () => {
 
 describe('draftReviewTexts', () => {
   test('empty input', async () => {
-    expect(await draftReviewTexts(new ScriptedLlm(), 'Acme Roofing', [])).toEqual({ texts: [], anyTemplate: false });
+    expect(await draftReviewTexts(new ScriptedLlm(), 'Acme Roofing', [])).toEqual({ texts: [], anyTemplate: false, failures: [] });
   });
 
   test('uses accepted text and passes request', async () => {

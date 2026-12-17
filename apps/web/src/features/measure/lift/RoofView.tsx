@@ -3,7 +3,9 @@ import { Banner, Button, Skeleton } from '@roofline/ui';
 import type { LngLat, Ring } from '@roofline/shared';
 import { Marker, type Map as MapLibreMap } from 'maplibre-gl';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { connections } from '../../../copy/connections.ts';
 import { legal } from '../../../copy/legal.ts';
+import { noRoofPhotoKey } from '../../connections/mapKey.ts';
 import { usesFreeAerial } from './aerial.ts';
 import { usesGoogleImagery } from './googleTiles.ts';
 import { liftMeasure } from '../../../copy/liftMeasure.ts';
@@ -527,6 +529,7 @@ function Stage({ m, slots, roof, scan, captured }: { m: MeasurementView; slots: 
         <ScaleAndNorth latitude={m.center[1]} zoom={zoom} />
         <Credits>
           <span>{usesGoogleImagery() ? legal.googleImageryAttribution : usesFreeAerial({ maptilerKey: import.meta.env.VITE_MAPTILER_KEY }) ? legal.imageryAttribution : legal.maptilerImageryAttribution}</span>
+          {noRoofPhotoKey() ? <span>{connections.basicMap}</span> : null}
           {footprintsShown(m, editing) ? <span>{legal.footprintAttribution}</span> : null}
         </Credits>
         {/* The notices at the top and the card at the bottom share one column, so they can never overlap */}

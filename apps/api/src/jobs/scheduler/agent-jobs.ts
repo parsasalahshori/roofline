@@ -33,7 +33,8 @@ export function agentJobSchedule(job: AgentJob): (deps: AppDeps, now: Date) => P
         if (job === 'scheduler-reminders' && parts.minute >= 15) continue;
         const reminderHour = job === 'scheduler-reminders' ? await reminderHourOf(deps, company.id) : 15;
         if (!dueNow(job, now, company.timeZone, reminderHour)) continue;
-        const slot = job === 'scheduler-weather' ? `${parts.localDate}T${String(parts.hour).padStart(2, '0')}` : parts.localDate;
+        const hourSlot = `${parts.localDate}T${String(parts.hour).padStart(2, '0')}`;
+        const slot = job === 'estimator-auto-draft' ? `${hourSlot}:${String(Math.floor(parts.minute / 15))}` : job === 'scheduler-weather' ? hourSlot : parts.localDate;
         await deps.jobs.send(job, { companyId: company.id }, { singletonKey: `${job}:${company.id}:${slot}` });
       } catch (err) {
         reportJobError(deps, err, `${job}: company ${company.id}`);

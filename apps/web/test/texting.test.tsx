@@ -185,6 +185,25 @@ describe('texting registration', () => {
     expect(screen.getByText(texting.submittedOn('Oct 11'))).toBeInTheDocument();
   });
 
+  it('with Twilio not connected it says so instead of a form or a forever "waiting"', async () => {
+    const SENTENCE = "Texting sign-up isn't connected on this server yet. The Twilio keys haven't been added.";
+    signedInApi(view({ unavailable: SENTENCE }));
+    renderApp('/settings/setup/texting');
+
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.getByText(texting.statusTags.unavailable)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: texting.send })).not.toBeInTheDocument();
+  });
+
+  it('a registration already saved as waiting still shows the not-connected sentence, not "waiting"', async () => {
+    const SENTENCE = "Texting sign-up isn't connected on this server yet. The Twilio keys haven't been added.";
+    signedInApi(view({ state: 'waiting', submittedAt: '2026-10-11T15:00:00Z', unavailable: SENTENCE }));
+    renderApp('/settings/setup/texting');
+
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.queryByText(texting.waiting)).not.toBeInTheDocument();
+  });
+
   it('shows the number once approved', async () => {
     signedInApi(
       view({

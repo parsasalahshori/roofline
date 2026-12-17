@@ -19,7 +19,7 @@ import type { AppDeps } from '../../app.ts';
 import type { JobMeta } from '../../jobs/queue.ts';
 import { type DraftKind, type JobFacts, LlmUnavailableError } from '../../providers/llm.ts';
 import { createTask } from '../../tasks/service.ts';
-import { draftBodyOk, FROM_TEMPLATE, planExpiresAt, systemCtx } from '../common.ts';
+import { draftBodyOk, modelFailureReason, planExpiresAt, systemCtx, templateSummary } from '../common.ts';
 
 /*
  * The Claims agent's daily run (G1 Task 8), fired by the `claims-daily` job at 10 AM local. It finds
@@ -134,9 +134,10 @@ async function planRun(tx: Tx, ctx: TenantContext, now: Date): Promise<Plan | nu
 }
 
 /** Step 7: one text per planned claim, from the model where it passes the guards, else from the template. */
-async function writeTexts(deps: AppDeps, plan: Plan, now: Date): Promise<{ bodies: Map<string, string>; fromTemplate: boolean }> {
+async function writeTexts(deps: AppDeps, plan: Plan, now: Date): Promise<{ bodies: Map<string, string>; fromTemplate: boolean; failures: string[] }> {
   const bodies = new Map<string, string>(); // jobId -> body
   let fromTemplate = false;
+  const failures: string[] = [];
 
   const kinds = [...new Set(plan.planned.map((p) => p.kind))];
   for (const kind of kinds) {
@@ -147,6 +148,7 @@ async function writeTexts(deps: AppDeps, plan: Plan, now: Date): Promise<{ bodie
       drafted = new Map(result.texts.map((t) => [t.jobId, t.body]));
     } catch (err) {
       if (!(err instanceof LlmUnavailableError)) throw err;
+      failures.push(modelFailureReason(err));
     }
     for (const p of group) {
       const body = drafted.get(p.candidate.jobId);
@@ -161,7 +163,7 @@ async function writeTexts(deps: AppDeps, plan: Plan, now: Date): Promise<{ bodie
       }
     }
   }
-  return { bodies, fromTemplate };
+  return { bodies, fromTemplate, failures };
 }
 
 /** The daily run: see the comment at the top of the file. */
@@ -174,7 +176,7 @@ export async function runClaimsDaily(deps: AppDeps, companyId: string, meta: Job
   if (plan === null) return;
 
   // The model is called outside any transaction.
-  const { bodies, fromTemplate } = await writeTexts(deps, plan, now);
+  const { bodies, fromTemplate, failures } = await writeTexts(deps, plan, now);
   const messages = plan.planned.map((p) => ({ customerId: p.candidate.customerId, jobId: p.candidate.jobId, body: bodies.get(p.candidate.jobId)! }));
   const [dayStart, dayEnd] = dayBounds(plan.day, plan.timeZone);
 
@@ -189,7 +191,7 @@ export async function runClaimsDaily(deps: AppDeps, companyId: string, meta: Job
         kind: 'claims_nudges',
         title: `Claim check-ins (${messages.length} texts)`,
         summary: fromTemplate
-          ? `${FROM_TEMPLATE}. Asks homeowners where their insurance claim stands.`
+          ? `${templateSummary(deps.config, failures)}. Asks homeowners where their insurance claim stands.`
           : 'Asks homeowners where their insurance claim stands.',
         expiresAt: planExpiresAt(plan.day, EXPIRES_HOUR, plan.timeZone, now),
         steps: [

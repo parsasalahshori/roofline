@@ -22,15 +22,15 @@ afterAll(() => undefined);
 describe('Front Desk skeleton', () => {
   test('JOB_NAMES gain the Front Desk names before the G1 names', () => {
     expect(JOB_NAMES.slice(0, 2)).toEqual(['import-customers', 'texting-registration']);
-    // G1 appends seven agent jobs after the Front Desk names, then the lidar round adds 'lidar-area', then the window-scan refinement 'scan-refine' last.
-    expect(JOB_NAMES.slice(-13, -9)).toEqual([...FD_JOBS]);
+    // G1 appends eight agent jobs (the Estimator's included) after the Front Desk names, then the lidar round adds 'lidar-area', then the window-scan refinement 'scan-refine' last.
+    expect(JOB_NAMES.slice(-14, -10)).toEqual([...FD_JOBS]);
     expect(JOB_NAMES.slice(-2)).toEqual(['lidar-area', 'scan-refine']);
     for (const name of JOB_NAMES) expect(typeof JOB_HANDLERS[name]).toBe('function');
   });
 
   test('SCHEDULES gain fd-retention and fd-health with their crons', () => {
-    // G1's five agent schedules follow them, then google-retention.
-    expect(SCHEDULES.slice(-8, -6).map((s) => [s.name, s.cron])).toEqual([
+    // G1's six agent schedules (the Estimator's included) follow them, then google-retention.
+    expect(SCHEDULES.slice(-9, -7).map((s) => [s.name, s.cron])).toEqual([
       ['fd-retention', '47 3 * * *'],
       ['fd-health', '*/2 * * * *'],
     ]);

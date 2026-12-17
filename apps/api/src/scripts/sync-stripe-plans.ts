@@ -8,23 +8,27 @@ import {
   planStripeSync,
   readStripeState,
 } from '../billing/stripe-sync.ts';
+import { checkStripeReady, describeReport, planSyncDone } from '../billing/stripe-check.ts';
 import { loadConfigOrExit } from '../deps.ts';
 import { BillingRefusedError, BillingUnavailableError } from '../providers/billing.ts';
-import { STRIPE_REFUSED } from '../providers/stripe.ts';
+import { STRIPE_API_VERSION, STRIPE_REFUSED } from '../providers/stripe.ts';
 
 /*
  * Makes Stripe match the billing plan file (BILLING_PLANS_FILE):
  *
- *   npm run sync:stripe-plans -w @roofline/api -- [--dry-run] [--live]
+ *   npm run sync:stripe-plans -w @roofline/api -- [--dry-run] [--live] [--check]
+ *
+ * --check changes nothing: it reports what is still missing in Stripe (prices, meters, products, the webhook endpoint
+ * and its events, the customer-portal setting) and exits 1 when the plan sync is not complete.
  *
  * It prints one plain line per change: the change is made unless --dry-run is passed. Old prices
  * are never archived. A live key (sk_live_) needs --live. Provider error text is never printed:
  * a failure prints a plain sentence and exits 1.
  */
 
-export const USAGE = 'Usage: npm run sync:stripe-plans -w @roofline/api -- [--dry-run] [--live]';
+export const USAGE = 'Usage: npm run sync:stripe-plans -w @roofline/api -- [--dry-run] [--live] [--check]';
 
-const ALLOWED_FLAGS = new Set(['--dry-run', '--live']);
+const ALLOWED_FLAGS = new Set(['--dry-run', '--live', '--check']);
 
 export type SyncIo = { log(line: string): void; error(line: string): void };
 
@@ -45,6 +49,7 @@ export async function main(
   }
   const dryRun = argv.includes('--dry-run');
   const live = argv.includes('--live');
+  const check = argv.includes('--check');
 
   const config = loadConfigOrExit(env);
 
@@ -73,9 +78,14 @@ export async function main(
     return 1;
   }
 
-  const stripe = new Stripe(key, { httpClient: Stripe.createFetchHttpClient(fetch), maxNetworkRetries: 2 });
+  const stripe = new Stripe(key, { apiVersion: STRIPE_API_VERSION, httpClient: Stripe.createFetchHttpClient(fetch), maxNetworkRetries: 2 });
 
   try {
+    if (check) {
+      const report = await checkStripeReady(stripe, plans, config.PUBLIC_BASE_URL);
+      for (const line of describeReport(report)) io.log(line);
+      return planSyncDone(report) ? 0 : 1;
+    }
     const state = await readStripeState(stripe);
     const actions = planStripeSync(plans, state);
     if (actions.length === 0) {

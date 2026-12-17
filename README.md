@@ -30,6 +30,9 @@
 - **Showcase:** the seed then loads an Omaha service area, 60 customers, 70 addresses, 28 jobs across every stage, and one storm plan waiting for approval. Running it again changes nothing.
 - **Storm plan only:** `npm run seed:demo -w @roofline/api -- --company <slug>` adds just the storm plan to an existing company, and its sample text names that company.
 
+## Keys
+- **One place per service:** every outside service (Anthropic, Twilio, Postmark, Stripe, maps, ...) takes its keys from `.env.keys` locally or the host's Environment tab. `npm run keys:check -- --live` shows what is connected. The owner's guide, with a first-hour list, is [`docs/keys.md`](docs/keys.md); building and hosting is [`docs/deploy.md`](docs/deploy.md).
+
 ## Running in production
 - **Environment:** every variable is listed, with placeholders, in [`.env.example`](.env.example). The processes don't read a `.env` file; set the variables in the host (Render: the service's Environment tab). The API and the worker need the same set.
 

@@ -10,6 +10,8 @@ import { BrandInfoSchema, plainRejection } from '@roofline/shared';
 import type { AppDeps } from '../../app.ts';
 import { billingConfig } from '../../billing/plans.ts';
 import { systemContext } from '../../permissions.ts';
+import { reportServiceError } from '../../connections/registry.ts';
+import { TEXTING_UNAVAILABLE } from './unavailable.ts';
 import { RegistrarRejectedError, type BrandProgress, type SubaccountRef } from '../../providers/registrar.ts';
 import { continueRegistration } from './progress.ts';
 
@@ -43,6 +45,11 @@ function brandStageDue(row: RegistrationRecord | null): row is RegistrationRecor
  * outages are rethrown so the job retries. Later stages are carried on by `continueRegistration`.
  */
 export async function advanceRegistration(deps: AppDeps, companyId: string): Promise<void> {
+  // Twilio is not connected: the owner reads it on the texting screen and the connections screen; retrying cannot help.
+  if (!deps.registrar.configured) {
+    reportServiceError('twilio', TEXTING_UNAVAILABLE);
+    return;
+  }
   // Read before anything is created at Twilio, so a config error fails first.
   const feeCents = billingConfig(deps).pass_through_cents.brand_registration;
   const outcome: StageOne | { retry: unknown } | 'busy' = await withRegistrationLock(

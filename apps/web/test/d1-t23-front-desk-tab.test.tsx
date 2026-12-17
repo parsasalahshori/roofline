@@ -6,10 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FrontDeskSettings, FrontDeskVoice } from '@roofline/shared';
 import { createQueryClient, Providers } from '../src/app/providers.tsx';
 import { createAppRouter } from '../src/app/router.tsx';
+import { connections } from '../src/copy/connections.ts';
 import { forwarding } from '../src/copy/forwarding.ts';
 import { frontDeskSettings } from '../src/copy/front-desk-settings.ts';
 import { settings } from '../src/copy/settings.ts';
 import { ACCOUNT, SHELL_ROUTES, stubApi } from './helpers.tsx';
+import { connectionsRoute, service } from './connections-fixtures.ts';
 
 vi.mock('../src/shell/map/MapView.tsx', async () => {
   const { createElement } = await import('react');
@@ -109,6 +111,29 @@ const saveBar = () => screen.queryByRole('group', { name: settings.saveBar.label
 const textsSwitch = () => screen.findByRole('switch', { name: frontDeskSettings.texts.label });
 
 describe('Settings -> Front Desk form', () => {
+  it('says what the Front Desk cannot do while the model or Twilio is not connected', async () => {
+    signIn(makeSettings(), connectionsRoute([service('anthropic', { label: 'Anthropic' }), service('twilio', { label: 'Twilio' })]));
+    renderTab();
+
+    expect(await screen.findByText(connections.frontDeskModel)).toBeInTheDocument();
+    expect(screen.getByText(connections.frontDeskTwilio)).toBeInTheDocument();
+    // The switch itself stays as it is: the server refuses
+    expect(await screen.findByRole('switch', { name: frontDeskSettings.onOff.label })).toBeEnabled();
+  });
+
+  it('says nothing about either service once both are connected', async () => {
+    signIn(
+      makeSettings(),
+      connectionsRoute([service('anthropic', { label: 'Anthropic', state: 'connected', mode: 'real' }), service('twilio', { label: 'Twilio', state: 'connected', mode: 'real' })]),
+    );
+    renderTab();
+
+    await screen.findByRole('switch', { name: frontDeskSettings.onOff.label });
+    await waitFor(() => expect(api.count('GET /api/connections')).toBe(1));
+    expect(screen.queryByText(connections.frontDeskModel)).not.toBeInTheDocument();
+    expect(screen.queryByText(connections.frontDeskTwilio)).not.toBeInTheDocument();
+  });
+
   it('shows the blocked sentence when forwarding is not verified; the owner may still turn it on after a confirm', async () => {
     signIn(makeSettings({ blockedReason: 'forwarding_not_verified' }));
     const { user } = renderTab();

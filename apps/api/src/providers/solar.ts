@@ -1,4 +1,5 @@
 import type { LngLat, SolarBuilding } from '@roofline/shared';
+import { serviceMode } from '../connections/mode.ts';
 import type { Config } from '../config.ts';
 import { DemoSolar, FakeSolar } from './fakes/solar.ts';
 import { googleSolarFor } from './google-solar.ts';
@@ -30,7 +31,9 @@ export class UnconfiguredSolar implements SolarApi {
  * else the fake; the fake under FAKE_PROVIDERS; otherwise the real one when configured.
  */
 export function createSolarApi(config: Config): SolarApi {
-  if (config.DEMO_MODE) return googleSolarFor(config) ?? new DemoSolar();
-  if (config.FAKE_PROVIDERS) return new FakeSolar();
-  return googleSolarFor(config) ?? new UnconfiguredSolar();
+  const mode = serviceMode(config, 'google_maps', ['GOOGLE_SOLAR_API_KEY']);
+  if (mode === 'real') return googleSolarFor(config) ?? (config.DEMO_MODE ? new DemoSolar() : new UnconfiguredSolar());
+  if (mode === 'demo') return new DemoSolar();
+  if (mode === 'fake') return new FakeSolar();
+  return new UnconfiguredSolar();
 }

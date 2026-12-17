@@ -8,7 +8,7 @@ export const texting = {
   /** The panels of the form, and the panel that takes its place once it is sent. */
   panels: { business: 'Your business', contact: 'Who the carriers can reach', send: 'Review and send' },
   statusTitle: 'Texting registration',
-  statusTags: { waiting: 'Waiting', approved: 'Approved', almost: 'Almost ready' },
+  statusTags: { waiting: 'Waiting', approved: 'Approved', almost: 'Almost ready', unavailable: 'Not connected' },
   fields: {
     legalName: 'Legal business name',
     ein: 'EIN',

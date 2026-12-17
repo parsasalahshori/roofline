@@ -3,6 +3,10 @@ export { type GoogleClaims, GoogleUnavailableError, type GoogleVerifier, JoseGoo
 export { type Clock, systemClock } from './clock.ts';
 export { type Config, ConfigError, loadConfig } from './config.ts';
 export { buildDeps, loadConfigOrExit } from './deps.ts';
+// Key-ready: the demo's .env.keys reader and the connections registry (connections/)
+export { type DemoKeys, demoKeys, parseEnvKeys, stripProviderEnv } from './connections/env-keys.ts';
+export { serviceMode } from './connections/mode.ts';
+export { describeConnections, formatConnectionsTable, reportServiceError, reportServiceOk, testConnection } from './connections/registry.ts';
 export { AppError, describeErrorForLog, type ErrorBody, MESSAGES } from './errors.ts';
 export {
   InlineJobs,
@@ -118,3 +122,4 @@ export type { LineLookup } from './providers/line-lookup.ts';
 export { screenCall, type ScreenInput } from './providers/call-screen.ts';
 export { RelaySessions } from './front-desk/relay-sessions.ts';
 export type { EngineStateSummary } from './front-desk/engine-state.ts';
+export { seedRealCompany, type SeedCompanyInput, type SeedCompanyResult } from './scripts/seed-company.ts';

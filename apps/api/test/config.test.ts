@@ -79,6 +79,11 @@ describe('loadConfig', () => {
       HAIL_ALERT_STALE_MINUTES_SEASON: 180,
       HAIL_ALERT_STALE_MINUTES_OFFSEASON: 720,
       STORM_MAIL_FROM: 'storms@app.roofline.test',
+      // Key-ready settings' defaults
+      DEMO_FORCE_FAKE: [],
+      LIVE_TEST_PHONES: [],
+      LIVE_TEST_EMAILS: [],
+      ESTIMATOR_AGENT_DAILY_CAP: 20,
     });
   });
 
@@ -522,9 +527,12 @@ describe('F3 settings', () => {
     expect(problem({ ...VALID, DEMO_MODE: '1', DEMO_MODE_ALLOW_PROD: '0' })).toContain('DEMO_MODE');
   });
 
-  test('DEMO_MODE with DEMO_MODE_ALLOW_PROD loads in production with every provider fake and the weather off', () => {
+  test('DEMO_MODE with DEMO_MODE_ALLOW_PROD loads in production; the keyless weather stays on (its seams follow connections/mode.ts)', () => {
     const config = loadConfig({ ...VALID, DEMO_MODE: '1', DEMO_MODE_ALLOW_PROD: '1' });
-    expect(config).toMatchObject({ DEMO_MODE: true, DEMO_MODE_ALLOW_PROD: true, FAKE_PROVIDERS: true, WEATHER_DISABLED: true });
+    // Key-ready D2: DEMO_MODE no longer forces FAKE_PROVIDERS; a service is real when its own keys are set.
+    expect(config).toMatchObject({ DEMO_MODE: true, DEMO_MODE_ALLOW_PROD: true });
+    expect(config.WEATHER_DISABLED).toBeFalsy();
+    expect(config.FAKE_PROVIDERS).toBeFalsy();
     // FAKE_PROVIDERS set explicitly is allowed alongside the override too.
     expect(loadConfig({ ...VALID, DEMO_MODE: '1', DEMO_MODE_ALLOW_PROD: '1', FAKE_PROVIDERS: '1' }).FAKE_PROVIDERS).toBe(true);
     // The override alone changes nothing.
@@ -533,9 +541,11 @@ describe('F3 settings', () => {
     expect(overrideOnly.FAKE_PROVIDERS).toBeFalsy();
   });
 
-  test('DEMO_MODE in development forces FAKE_PROVIDERS and WEATHER_DISABLED on', () => {
+  test('DEMO_MODE in development keeps weather on and FAKE_PROVIDERS as set; only the all-stand-in stack turns weather off', () => {
     const dev = { ...VALID, NODE_ENV: 'development' };
-    expect(loadConfig({ ...dev, DEMO_MODE: '1', FAKE_PROVIDERS: '0' })).toMatchObject({ DEMO_MODE: true, FAKE_PROVIDERS: true, WEATHER_DISABLED: true });
+    expect(loadConfig({ ...dev, DEMO_MODE: '1', FAKE_PROVIDERS: '0' })).toMatchObject({ DEMO_MODE: true, FAKE_PROVIDERS: false });
+    expect(loadConfig({ ...dev, DEMO_MODE: '1', FAKE_PROVIDERS: '0' }).WEATHER_DISABLED).toBeFalsy();
+    expect(loadConfig({ ...dev, DEMO_MODE: '1', FAKE_PROVIDERS: '1' })).toMatchObject({ FAKE_PROVIDERS: true, WEATHER_DISABLED: true });
     const plain = loadConfig(dev);
     expect(plain.DEMO_MODE).toBeFalsy();
     expect(plain.FAKE_PROVIDERS).toBeFalsy();

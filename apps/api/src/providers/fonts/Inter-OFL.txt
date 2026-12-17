@@ -1,0 +1,3 @@
+Inter-Bold.ttf is Inter, Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter),
+licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+Used for the storm ad cards (resvg-card.ts) so they render the same on a machine with no system fonts.

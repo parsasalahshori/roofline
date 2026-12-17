@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   agentTasks,
   agentTaskSteps,
@@ -174,6 +174,20 @@ describe('runWeatherWatch', () => {
     t.weather.hourlyValue = null;
     await run();
     expect(await tasks()).toHaveLength(0);
+  });
+
+  test('a forecast that does not come is said out loud: a log line and a note on the feed (no silent skip)', async () => {
+    await seedVisit({ first: 'Eve', day: TUE });
+    t.weather.hourlyValue = null;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await run();
+    expect(await tasks()).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no forecast for 1 install place'));
+    const notes = await inCompany(t, A(), (tx) => tx.select().from(agentTasks).where(eq(agentTasks.kind, 'weather_unavailable')));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.title).toBe('Weather forecast unavailable');
+    expect(notes[0]!.summary).toContain('did not answer');
+    warn.mockRestore();
   });
 
   test('a clear forecast makes nothing', async () => {

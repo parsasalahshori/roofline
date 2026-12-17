@@ -23,9 +23,17 @@ export type EmailGateRequest = {
   /** Marketing emails sent to this address in the last 7 days. */
   sentLast7Days: number;
   now: Date;
+  /** Set only under DEMO_MODE with real email (the demo safety rail): the only addresses that get a real email. Any other is held. */
+  demoRail?: DemoEmailRail;
   /** The zone whose 08:00 to 21:00 window applies to this email. */
   timeZone: string;
 };
+
+/** The demo safety rail for email (see `EmailGateRequest.demoRail`). */
+export type DemoEmailRail = { testEmails: readonly string[] };
+
+/** Why an email to a made-up customer is held under the demo rail. */
+export const DEMO_CONTACT_EMAIL_REASON = 'Held, not sent: this is a demo contact. Only your own test addresses get real email.';
 
 export type EmailGateDecision = { ok: true; sendAt: Date } | { ok: false; rule: GateRule; reason: string };
 
@@ -83,6 +91,10 @@ export function decideEmail(r: EmailGateRequest): EmailGateDecision {
   }
   if (r.optedOut !== false) {
     return no('contact', 'They unsubscribed from emails.');
+  }
+
+  if (r.demoRail !== undefined && !r.demoRail.testEmails.includes((r.email as string).trim().toLowerCase())) {
+    return no('contact', DEMO_CONTACT_EMAIL_REASON);
   }
 
   if (isBlank(r.subject) || isBlank(r.body)) {

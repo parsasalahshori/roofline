@@ -1,14 +1,21 @@
 import type { BillingView } from '@roofline/shared';
 import { Button, Panel, Tag, useToast } from '@roofline/ui';
 import { billing } from '../../copy/billing.ts';
+import { connections } from '../../copy/connections.ts';
+import { isUnusable, useConnection } from '../connections/api.ts';
 import { useChangePlan, useCheckout } from './api.ts';
 import styles from './PlanPicker.module.css';
+
+/** The line that says why the plan buttons are off. */
+const WHY_ID = 'plan-unavailable-why';
 
 /** The plans as tiles. The company's own plan says so while its subscription is live; the others offer a way to choose them. */
 export function PlanPicker({ view }: { view: BillingView }) {
   const toast = useToast();
   const checkout = useCheckout();
   const changePlan = useChangePlan();
+  // Without Stripe a plan cannot be chosen: the buttons say so before the press, not in a message after it
+  const unavailable = isUnusable(useConnection('stripe'));
 
   const onError = (error: Error) => toast.show(error.message, 'error');
   // One primary button in the view: the only plan, or the plan the company already chose. With several to pick from and
@@ -36,6 +43,8 @@ export function PlanPicker({ view }: { view: BillingView }) {
               ) : view.hasPaymentMethod ? (
                 <Button
                   variant="default"
+                  disabled={unavailable}
+                  aria-describedby={unavailable ? WHY_ID : undefined}
                   onClick={() => changePlan.mutate(plan.key, { onError })}
                   busy={changePlan.isPending && changePlan.variables === plan.key}
                 >
@@ -44,6 +53,8 @@ export function PlanPicker({ view }: { view: BillingView }) {
               ) : (
                 <Button
                   variant={plan.key === leadKey ? 'primary' : 'default'}
+                  disabled={unavailable}
+                  aria-describedby={unavailable ? WHY_ID : undefined}
                   onClick={() => checkout.mutate(plan.key, { onError })}
                   busy={checkout.isPending && checkout.variables === plan.key}
                 >
@@ -54,6 +65,11 @@ export function PlanPicker({ view }: { view: BillingView }) {
           );
         })}
       </ul>
+      {unavailable ? (
+        <p id={WHY_ID} className={styles.note}>
+          {connections.planDisabledWhy}
+        </p>
+      ) : null}
       <p className={styles.note}>{billing.cardNote}</p>
     </Panel>
   );

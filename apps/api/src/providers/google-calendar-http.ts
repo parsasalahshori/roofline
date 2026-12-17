@@ -8,7 +8,8 @@ export const GOOGLE_UNAVAILABLE_MESSAGE = "Couldn't reach Google Calendar.";
 export const GOOGLE_RECONNECT_MESSAGE = 'Reconnect your calendar.';
 
 /** The OAuth token endpoint. Its 401/403 are client-credential problems, not a dead grant, so the adapter classifies them from the OAuth error body. */
-export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+import { GOOGLE_TOKEN_URL } from './oauth-endpoints.ts';
+export { GOOGLE_TOKEN_URL };
 
 const DEFAULT_TIMEOUT_MS = 10000;
 

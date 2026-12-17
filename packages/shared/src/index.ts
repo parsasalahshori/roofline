@@ -67,3 +67,4 @@ export * from './window-scan-refine.ts';
 export * from './backoffice.ts';
 export * from './backoffice-price.ts';
 export * from './backoffice-defaults.ts';
+export * from './connections.ts';

@@ -13,7 +13,7 @@ import { DEFAULT_WORK_HOURS, type WorkHours } from '@roofline/shared';
 import type { AppDeps } from '../../app.ts';
 import { LlmUnavailableError, type JobFacts } from '../../providers/llm.ts';
 import { createTask } from '../../tasks/service.ts';
-import { draftBodyOk, FROM_TEMPLATE, systemCtx } from '../common.ts';
+import { draftBodyOk, modelFailureReason, systemCtx, templateSummary } from '../common.ts';
 import { formatSlot, pickTwoSlots } from '../followup/draft.ts';
 
 const MAX_BODY = 300;
@@ -62,11 +62,13 @@ export async function runNoShow(deps: AppDeps, companyId: string, appointmentId:
     facts: { originalWhen: formatSlot(target.startsAt, tz), slot1: slots[0], slot2: slots[1] },
   };
   let drafted: string | undefined;
+  const failures: string[] = [];
   try {
     const res = await deps.llm.draftTexts({ instruction: 'no_show', facts: [facts] });
     if (!res.refused) drafted = res.texts.find((x) => x.jobId === appointmentId)?.body;
   } catch (err) {
     if (!(err instanceof LlmUnavailableError)) throw err;
+    failures.push(modelFailureReason(err));
   }
 
   const first = target.customerFirstName;
@@ -86,7 +88,7 @@ export async function runNoShow(deps: AppDeps, companyId: string, appointmentId:
         agent: 'scheduler',
         kind: 'no_show',
         title: `Reschedule ${first}'s ${target.kind} (missed)`,
-        summary: usedTemplate ? FROM_TEMPLATE : 'Drafted for the missed visit.',
+        summary: usedTemplate ? templateSummary(deps.config, failures) : 'Drafted for the missed visit.',
         subjectType: 'appointment',
         subjectId: appointmentId,
         expiresAt: new Date(now.getTime() + 2 * DAY_MS),

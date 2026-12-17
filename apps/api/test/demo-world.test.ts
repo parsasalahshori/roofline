@@ -6,7 +6,7 @@ import { JOB_STAGES } from '@roofline/shared';
 import { DEMO_BUILDINGS } from '../src/demo/places.ts';
 import { DEMO_LOOKUP_LOTS } from '../src/providers/fakes/geocoder.ts';
 import { MemoryObjectStore } from '../src/providers/fakes/object-store.ts';
-import { DEMO_COMPANY_NAME, DEMO_COMPANY_SLUG, DEMO_LOGIN, seedDemoWorld } from '../src/scripts/demo-world.ts';
+import { DEMO_COMPANY_NAME, DEMO_COMPANY_SLUG, DEMO_LOGIN, DEMO_REVIEW_LINK, seedDemoWorld } from '../src/scripts/demo-world.ts';
 import { makeTestApp, TEST_ENCRYPTION_KEY, type TestApp } from './helpers.ts';
 
 let t: TestApp;
@@ -152,7 +152,49 @@ describe('the demo world', () => {
     expect(approval).toHaveLength(1);
     expect(approval[0]?.data).toEqual({ totalSteps: 1, approvedSteps: 1, forwardedSteps: 0 });
 
+    // The four agents that start paused are ON in the demo (key-ready D6), and the review link is set so review follow-ups can run.
+    const on = (await owner.query(`select agent, paused_at from agent_settings where company_id = $1 order by agent`, [first.companyId])).rows;
+    for (const agent of ['claims', 'estimator', 'follow_up', 'scheduler']) {
+      expect(on.find((r) => r.agent === agent), agent).toMatchObject({ paused_at: null });
+    }
+    expect((await owner.query(`select review_link from company_settings where company_id = $1`, [first.companyId])).rows[0].review_link).toBe(DEMO_REVIEW_LINK);
+    // The Estimator is on from the seed time, so no seeded lead was made after it: the demo never measures them by itself.
+    const newer = (
+      await owner.query(
+        `select count(*)::int as n from jobs j join agent_settings a on a.company_id = j.company_id and a.agent = 'estimator'
+          where j.company_id = $1 and j.created_at > a.on_since`,
+        [first.companyId],
+      )
+    ).rows[0] as { n: number };
+    expect(newer.n).toBe(0);
+    // Follow-up makes one plan a day ('follow_ups'); nothing seeded in the last 24 hours may use it up, or Run now
+    // in a fresh demo makes nothing.
+    const followupsToday = (
+      await owner.query(
+        `select count(*)::int as n from agent_tasks where company_id = $1 and agent = 'follow_up' and kind = 'follow_ups'
+          and created_at > $2::timestamptz - interval '24 hours'`,
+        [first.companyId, now.toISOString()],
+      )
+    ).rows[0] as { n: number };
+    expect(followupsToday.n).toBe(0);
+
     const second = await seedDemoWorld(t.deps.pools, ownerUrl, now, { encryptionKey: TEST_ENCRYPTION_KEY });
     expect(second).toEqual({ created: false, companyId: first.companyId, counts: first.counts });
+  });
+
+  test('an older demo database gets the agents switched on too, without touching a choice already made', async () => {
+    const ownerUrl = inject('dbUrls').owner;
+    const now = t.clock.now();
+    const first = await seedDemoWorld(t.deps.pools, ownerUrl, now, { encryptionKey: TEST_ENCRYPTION_KEY, objectStore: new MemoryObjectStore() });
+    // As if the demo was made before this change: no rows, except one agent the owner paused on purpose.
+    await owner.query(`delete from agent_settings where company_id = $1`, [first.companyId]);
+    await owner.query(`insert into agent_settings (company_id, agent, paused_at) values ($1, 'claims', now())`, [first.companyId]);
+    await owner.query(`update company_settings set review_link = null where company_id = $1`, [first.companyId]);
+
+    await seedDemoWorld(t.deps.pools, ownerUrl, now, { encryptionKey: TEST_ENCRYPTION_KEY });
+
+    const rows = (await owner.query(`select agent, paused_at is null as on from agent_settings where company_id = $1`, [first.companyId])).rows;
+    expect(Object.fromEntries(rows.map((r) => [r.agent, r.on]))).toEqual({ claims: false, estimator: true, follow_up: true, scheduler: true });
+    expect((await owner.query(`select review_link from company_settings where company_id = $1`, [first.companyId])).rows[0].review_link).toBe(DEMO_REVIEW_LINK);
   });
 });

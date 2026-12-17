@@ -125,8 +125,9 @@ team only had to say yes."
 
 ## For developers
 
-- `DEMO_MODE=1` wires every provider to its fake (it forces `FAKE_PROVIDERS` and `WEATHER_DISABLED`),
-  logs email instead of sending it, shows the Demo badge and mounts `/api/demo/*`. Startup
+- `DEMO_MODE=1` wires each provider to the demo's stand-in unless its keys are in `.env.keys` ("key present =
+  real", `docs/keys.md`; `npm run keys:check` shows which), forces `WEATHER_DISABLED`, shows the Demo badge and
+  mounts `/api/demo/*`. With no `.env.keys` beyond the three lookup keys nothing is sent, called or charged. Startup
   **refuses** `DEMO_MODE` with `NODE_ENV=production` unless `DEMO_MODE_ALLOW_PROD=1` is also set, so
   a demo can never quietly replace real providers.
 - `npm run demo` is `scripts/demo.ts`; the database is `docker-compose.demo.yml`

@@ -102,7 +102,7 @@ describe('daysBetween', () => {
 describe('createCampaign request bodies', () => {
   test('bodies match the fixtures for one fixed input', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    const result = await createCampaign(http, BASE_CREATE);
+    const result = await createCampaign(http, BASE_CREATE, '555');
 
     expect(result).toEqual({ campaignId: '120000001' });
     expect(bodyOf(calls, 'act_111/campaigns')).toEqual(json('body-campaign.json'));
@@ -113,7 +113,7 @@ describe('createCampaign request bodies', () => {
 
   test('the image upload is a PNG blob named ad.png with the input bytes', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    await createCampaign(http, BASE_CREATE);
+    await createCampaign(http, BASE_CREATE, '555');
 
     const upload = calls.find((c) => c.path === 'act_111/adimages');
     expect(upload?.method).toBe('POST');
@@ -128,20 +128,20 @@ describe('createCampaign request bodies', () => {
 
   test('the image hash from the upload is the creative image_hash', async () => {
     const { http, calls } = fakeHttp({ ...happyAnswers(), 'act_111/adimages': { images: { 'ad.png': { hash: 'other-hash' } } } });
-    await createCampaign(http, BASE_CREATE);
+    await createCampaign(http, BASE_CREATE, '555');
     const creative = bodyOf(calls, 'act_111/adcreatives') as { object_story_spec: { link_data: { image_hash: string } } };
     expect(creative.object_story_spec.link_data.image_hash).toBe('other-hash');
   });
 
   test('a missing image hash fails as other and posts nothing further', async () => {
     const { http, calls } = fakeHttp({ ...happyAnswers(), 'act_111/adimages': { images: {} } });
-    await expect(createCampaign(http, BASE_CREATE)).rejects.toMatchObject({ kind: 'other' });
+    await expect(createCampaign(http, BASE_CREATE, '555')).rejects.toMatchObject({ kind: 'other' });
     expect(calls.map((c) => c.path)).toEqual(['act_111/adimages']);
   });
 
   test('the account id is normalised, with or without the act_ prefix', async () => {
     const bare = fakeHttp(happyAnswers());
-    await createCampaign(bare.http, { ...BASE_CREATE, accountId: '111' });
+    await createCampaign(bare.http, { ...BASE_CREATE, accountId: '111' }, '555');
     expect(bare.calls.map((c) => c.path)).toEqual([
       'act_111/adimages',
       'act_111/campaigns',
@@ -155,7 +155,7 @@ describe('createCampaign request bodies', () => {
 describe('createCampaign housing variant', () => {
   test('sends the HOUSING special category and one 15-mile circle at the centroid', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    await createCampaign(http, { ...BASE_CREATE, housing: true });
+    await createCampaign(http, { ...BASE_CREATE, housing: true }, '555');
 
     expect(bodyOf(calls, 'act_111/campaigns')).toEqual(json('body-campaign-housing.json'));
     expect(bodyOf(calls, 'act_111/adsets')).toEqual(json('body-adset-housing.json'));
@@ -170,7 +170,7 @@ describe('createCampaign housing variant', () => {
         { lat: 35.0, lng: -97.0, radiusM: 1000 },
         { lat: 36.0, lng: -98.0, radiusM: 2000 },
       ],
-    });
+    }, '555');
     const adset = bodyOf(calls, 'act_111/adsets') as {
       targeting: { geo_locations: { custom_locations: unknown[] }; age_min: number };
     };
@@ -188,7 +188,7 @@ describe('createCampaign housing variant', () => {
         { lat: 35.12345, lng: -97.5, radiusM: 100 },
         { lat: 35.2, lng: -97.6, radiusM: 24140.16 },
       ],
-    });
+    }, '555');
     const adset = bodyOf(calls, 'act_111/adsets') as {
       targeting: { geo_locations: { custom_locations: unknown[] } };
     };
@@ -202,7 +202,7 @@ describe('createCampaign housing variant', () => {
 describe('createCampaign budget and status', () => {
   test('lifetime_budget is daily cents times inclusive days', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    await createCampaign(http, { ...BASE_CREATE, dailyBudgetCents: 4321, startDate: '2026-10-01', endDate: '2026-10-04' });
+    await createCampaign(http, { ...BASE_CREATE, dailyBudgetCents: 4321, startDate: '2026-10-01', endDate: '2026-10-04' }, '555');
     const adset = bodyOf(calls, 'act_111/adsets');
     expect(adset.lifetime_budget).toBe(4321 * 4);
     expect(adset.end_time).toBe('2026-10-04T23:59:59');
@@ -210,7 +210,7 @@ describe('createCampaign budget and status', () => {
 
   test('the campaign is created PAUSED as the one switch; the ad set and the ad are ACTIVE so they deliver once it is enabled', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    await createCampaign(http, BASE_CREATE);
+    await createCampaign(http, BASE_CREATE, '555');
     expect(bodyOf(calls, 'act_111/campaigns').status).toBe('PAUSED');
     expect(bodyOf(calls, 'act_111/adsets').status).toBe('ACTIVE');
     expect(bodyOf(calls, 'act_111/ads').status).toBe('ACTIVE');
@@ -218,7 +218,7 @@ describe('createCampaign budget and status', () => {
 
   test('the sequence posts in order: image, campaign, ad set, creative, ad', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    await createCampaign(http, BASE_CREATE);
+    await createCampaign(http, BASE_CREATE, '555');
     expect(calls.map((c) => c.path)).toEqual([
       'act_111/adimages',
       'act_111/campaigns',
@@ -235,7 +235,7 @@ describe('createCampaign errors', () => {
       ...happyAnswers(),
       'act_111/campaigns': new AdPlatformError('targeting', 400),
     });
-    await expect(createCampaign(http, BASE_CREATE)).rejects.toMatchObject({ kind: 'targeting' });
+    await expect(createCampaign(http, BASE_CREATE, '555')).rejects.toMatchObject({ kind: 'targeting' });
     expect(calls.filter((c) => c.path === 'act_111/campaigns')).toHaveLength(1);
     expect(calls.some((c) => c.path === 'act_111/adsets')).toBe(false);
     expect(calls.some((c) => c.path === 'act_111/ads')).toBe(false);
@@ -245,14 +245,14 @@ describe('createCampaign errors', () => {
   test('other provider errors pass through unchanged', async () => {
     const failure = new AdPlatformError('payment', 400);
     const { http, calls } = fakeHttp({ ...happyAnswers(), 'act_111/adsets': failure, '120000001': { success: true } });
-    await expect(createCampaign(http, BASE_CREATE)).rejects.toBe(failure);
+    await expect(createCampaign(http, BASE_CREATE, '555')).rejects.toBe(failure);
     expect(calls.some((c) => c.path === 'act_111/ads')).toBe(false);
     expect(calls.filter((c) => c.path === '120000001').map((c) => c.body)).toEqual([{ status: 'DELETED' }]);
   });
 
   test('empty circles fail as targeting before anything is posted', async () => {
     const { http, calls } = fakeHttp(happyAnswers());
-    await expect(createCampaign(http, { ...BASE_CREATE, circles: [] })).rejects.toMatchObject({ kind: 'targeting' });
+    await expect(createCampaign(http, { ...BASE_CREATE, circles: [] }, '555')).rejects.toMatchObject({ kind: 'targeting' });
     expect(calls).toEqual([]);
   });
 
@@ -263,7 +263,7 @@ describe('createCampaign errors', () => {
       'act_111/adsets': failure,
       '120000001': new AdPlatformError('other', 500),
     });
-    await expect(createCampaign(http, BASE_CREATE)).rejects.toBe(failure);
+    await expect(createCampaign(http, BASE_CREATE, '555')).rejects.toBe(failure);
     expect(calls.filter((c) => c.method === 'POST' && c.path === '120000001')).toHaveLength(1);
   });
 
@@ -273,7 +273,7 @@ describe('createCampaign errors', () => {
       'act_111/ads': new AdPlatformError('policy', 400),
       '120000001': { success: true },
     });
-    await expect(createCampaign(http, BASE_CREATE)).rejects.toMatchObject({ kind: 'policy' });
+    await expect(createCampaign(http, BASE_CREATE, '555')).rejects.toMatchObject({ kind: 'policy' });
     const cleanup = calls.filter((c) => c.method === 'POST' && c.path === '120000001');
     expect(cleanup).toHaveLength(1);
     expect(cleanup[0]?.body).toEqual({ status: 'DELETED' });

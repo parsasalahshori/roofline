@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { isServiceId, SERVICE_IDS, type ServiceId } from '@roofline/shared';
 
 const required = { error: 'is required' } as const;
 
@@ -72,6 +73,17 @@ const flagDefault = (fallback: boolean) =>
     .pipe(z.enum(['1', 'true', '0', 'false'], { error: 'must be 1, true, 0 or false' }))
     .transform((v) => v === '1' || v === 'true')
     .default(fallback);
+
+/** A comma list from an env string: trimmed, blanks dropped; unset is the empty list. */
+function commaList<T extends z.ZodType<string>>(item: T, message: string) {
+  return z
+    .string()
+    .transform((v) => v.split(',').map((part) => part.trim()).filter((part) => part !== ''))
+    .refine((parts) => parts.every((part) => item.safeParse(part).success), message)
+    .default([]);
+}
+
+const E164 = /^\+[1-9]\d{6,14}$/;
 
 /** A bare hostname (lowercase, checked after folding case): `roofline.app`, `policies.example.co`. */
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
@@ -284,11 +296,27 @@ const ConfigSchema = z
     /** Demo only: load the real Microsoft building footprints even though the other providers are fakes. */
     DEMO_REAL_FOOTPRINTS: flag,
     /**
-     * Demo mode: every outside service is its fake (FAKE_PROVIDERS), weather is off, email is only
-     * logged, the shell shows a Demo badge and the presenter's simulate routes are mounted. Refused in
-     * production unless DEMO_MODE_ALLOW_PROD is also set, so it can never quietly replace real providers.
+     * Demo mode: each outside service is real when its own settings are complete ("key present = real",
+     * connections/mode.ts) and the demo's stand-in otherwise; weather is off, the shell shows a Demo badge and the
+     * presenter's simulate routes are mounted. Refused in production unless DEMO_MODE_ALLOW_PROD is also set.
      */
     DEMO_MODE: flag,
+    /**
+     * Demo mode only: services to keep on the demo's stand-in even when their keys are set, as a comma list of
+     * service ids (twilio, postmark, stripe, ...; see packages/shared/src/connections.ts).
+     */
+    DEMO_FORCE_FAKE: z
+      .string()
+      .transform((v) => v.split(',').map((part) => part.trim().toLowerCase()).filter((part) => part !== ''))
+      .refine((parts) => parts.every(isServiceId), `must be a comma list of: ${SERVICE_IDS.join(', ')}`)
+      .transform((parts) => parts as ServiceId[])
+      .default([]),
+    /** Demo mode's safety rail: the only phone numbers (E.164, comma list) a real text or call may go to. */
+    LIVE_TEST_PHONES: commaList(z.string().regex(E164), 'must be a comma list of E.164 numbers like +14025550100'),
+    /** Demo mode's safety rail: the only email addresses (comma list) a real email may go to. Case is folded. */
+    LIVE_TEST_EMAILS: commaList(z.string().email(), 'must be a comma list of email addresses').transform((list) => list.map((e) => e.toLowerCase())),
+    /** Demo mode only: a number on the MAIN Twilio account, used as the demo company's real number (E.164). */
+    DEMO_TWILIO_NUMBER: z.string().regex(E164, 'must be an E.164 number like +14025550100').optional(),
     /** The explicit override that lets DEMO_MODE run with NODE_ENV=production (a hosted demo). */
     DEMO_MODE_ALLOW_PROD: flag,
     /** Demo mode only: the directory the API, the worker and the seed share as their object store (signed PDFs). Resolved from the repository root. */
@@ -330,6 +358,13 @@ const ConfigSchema = z
     AGENT_DRAFT_MODEL: z.string().min(1).default('claude-opus-5-5'),
     /** G1 agents: the model that extracts claim facts from a homeowner's reply (default claude-haiku-5-5). */
     AGENT_EXTRACT_MODEL: z.string().min(1).default('claude-haiku-5-5'),
+    /** Front Desk's four voices (Twilio ConversationRelay voice ids). Unset: Twilio's default voice. */
+    FRONT_DESK_VOICE_MAYA: z.string().trim().min(1).optional(),
+    FRONT_DESK_VOICE_CLAIRE: z.string().trim().min(1).optional(),
+    FRONT_DESK_VOICE_DANIEL: z.string().trim().min(1).optional(),
+    FRONT_DESK_VOICE_MARCUS: z.string().trim().min(1).optional(),
+    /** The Estimator agent: the most roofs it measures and drafts by itself per company per day. */
+    ESTIMATOR_AGENT_DAILY_CAP: integer(20, 0, 10_000),
     /** `1` or `true` asks for the faster Opus output mode. */
     FRONT_DESK_OPUS_FAST: flagDefault(false),
     /** The most calls Front Desk answers at once. */
@@ -422,6 +457,8 @@ const ConfigSchema = z
     META_SYSTEM_USER_TOKEN: z.string().optional(),
     /** The Meta business id that ad accounts are shared with. See META_APP_ID. */
     META_BUSINESS_ID: z.string().optional(),
+    /** The Facebook Page id Meta ads run as (digits). */
+    META_PAGE_ID: z.string().regex(/^\d+$/, 'must be the numeric Facebook Page id').optional(),
     /** The Meta Graph API version to call, like v24.0. */
     META_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/, 'must look like v24.0').default('v24.0'),
     /** The Postmark message stream for storm alerts and other broadcast email. */
@@ -581,6 +618,21 @@ const ConfigSchema = z
         message: 'must not be set in production',
       });
     }
+    // Demo mode's money rail (plan D3): the demo never charges or orders anything real.
+    if (cfg.DEMO_MODE && cfg.STRIPE_SECRET_KEY && !cfg.STRIPE_SECRET_KEY.startsWith('sk_test_')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STRIPE_SECRET_KEY'],
+        message: 'must be a Stripe test key (sk_test_) under DEMO_MODE: the demo never charges real money',
+      });
+    }
+    if (cfg.DEMO_MODE && cfg.EAGLEVIEW_ENV === 'production' && cfg.EAGLEVIEW_PRODUCT_ID > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EAGLEVIEW_ENV'],
+        message: 'must be sandbox under DEMO_MODE when EAGLEVIEW_PRODUCT_ID is set: the demo never orders a paid report',
+      });
+    }
     if (cfg.DEBUG_CAPTURES_DIR !== undefined && cfg.NODE_ENV === 'production') {
       ctx.addIssue({
         code: 'custom',
@@ -594,8 +646,9 @@ const ConfigSchema = z
   })
   .transform(({ HOST, BILLING_PLANS_FILE, RELAY_PUBLIC_URL, RELAY_TOKEN_SECRET, PROPOSAL_LINK_BASE_URL, STORM_MAIL_FROM, ...cfg }) => ({
     ...cfg,
-    // Demo mode wires every seam to its fake and never asks the weather service.
-    ...(cfg.DEMO_MODE ? { FAKE_PROVIDERS: true, WEATHER_DISABLED: true } : {}),
+    // The weather service (NWS) needs no key, so the demo asks it for real; only the all-stand-in demo stack (DEMO_MODE
+    // with FAKE_PROVIDERS, used by end-to-end tests) never does. Other seams follow connections/mode.ts.
+    ...(cfg.DEMO_MODE && cfg.FAKE_PROVIDERS ? { WEATHER_DISABLED: true } : {}),
     // D1 Front Desk
     RELAY_PUBLIC_URL: (RELAY_PUBLIC_URL ?? `${cfg.PUBLIC_BASE_URL.replace(/^http/, 'ws')}/relay`).replace(/\/+$/, ''),
     RELAY_TOKEN_SECRET:

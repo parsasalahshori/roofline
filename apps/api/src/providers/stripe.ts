@@ -2,6 +2,13 @@ import Stripe from 'stripe';
 import type { Config } from '../config.ts';
 import { BillingRefusedError, BillingUnavailableError, type BillingProvider } from './billing.ts';
 
+/**
+ * The Stripe API version every call is pinned to: the one the installed SDK (stripe 23.x) was generated for
+ * (`Stripe.API_VERSION`, '2026-09-30.endive' today). Pinned in code, so a Stripe account's own default version never changes
+ * what the plan sync, checkout or webhook handling see. Upgrading the SDK is the only way it moves.
+ */
+export const STRIPE_API_VERSION = Stripe.API_VERSION;
+
 /** The three price kinds a plan has, told apart by the suffix of the lookup key. */
 const KIND_SUFFIXES = ['_monthly', '_ai_call_minute', '_sms_segment'] as const;
 
@@ -32,6 +39,7 @@ export class StripeBillingProvider implements BillingProvider {
 
   constructor(o: { secretKey: string; fetch?: typeof fetch; maxNetworkRetries?: number }) {
     this.stripe = new Stripe(o.secretKey, {
+      apiVersion: STRIPE_API_VERSION,
       httpClient: Stripe.createFetchHttpClient((...args) => (o.fetch ?? fetch)(...args)),
       maxNetworkRetries: o.maxNetworkRetries ?? 2,
     });

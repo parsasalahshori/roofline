@@ -3,6 +3,7 @@ import { toolJsonSchemas } from '@roofline/shared';
 import type { AnswerInput, Llm, LlmEvent, TurnUsage } from '../llm.ts';
 import { ANSWER_TIMEOUT_MS, type AnthropicClients } from './client.ts';
 import { isRateLimit, toLlmError } from './errors.ts';
+import { markPlainAfter, paramsFor } from './compat.ts';
 import { SYSTEM_PROMPT } from '../../front-desk/prompt.ts';
 
 /** Fast mode is off by default; the 429 fallback path is implemented and tested via opts.fast. */
@@ -43,7 +44,8 @@ export function createAnswer(c: AnthropicClients, opts?: { fast?: boolean }): Ll
       // Cast: the installed SDK types may lag the beta fields (speed, fallbacks shorthand, ttl).
     } as unknown as Parameters<typeof c.client.beta.messages.stream>[0];
 
-    const stream = c.client.beta.messages.stream(params, { signal: i.signal, timeout: ANSWER_TIMEOUT_MS });
+    // A key that refused the beta-only fields once is sent without them (compat.ts).
+    const stream = c.client.beta.messages.stream(paramsFor(params as unknown as Record<string, unknown>) as unknown as typeof params, { signal: i.signal, timeout: ANSWER_TIMEOUT_MS });
     for await (const ev of stream) {
       if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
         firstTokenMs ??= Date.now() - start;
@@ -88,6 +90,15 @@ export function createAnswer(c: AnthropicClients, opts?: { fast?: boolean }): Ll
         yield e;
       }
     } catch (err) {
+      if (!yielded && markPlainAfter(err)) {
+        // The key refused a beta-only field: one retry without them.
+        try {
+          yield* attempt(i, fast);
+          return;
+        } catch (err2) {
+          throw toLlmError(err2);
+        }
+      }
       if (fast && !yielded && isRateLimit(err)) {
         // Fast mode rate-limited before any output: retry once at standard speed (cache miss).
         try {

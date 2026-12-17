@@ -23,7 +23,8 @@
   pointer-events: none;
 }
 
-.banner {
+.banner,
+.keyNote {
   margin: 0;
   padding: 4px 12px;
   border: 1px solid var(--line);
@@ -33,6 +34,15 @@
   box-shadow: var(--e-2);
   font-size: var(--font-size-min);
   text-align: center;
+}
+
+/* Top left, one quiet line: this build has no map key, so the map is the basic one */
+.keyNote {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
 }
 
 /* Top right: the layer switch, one floating surface holding three toggles (Jobs, Hail, Satellite). More than one can be on at once, so a pressed toggle is filled with the brand tint and its ink, the way a selection is, and an unpressed one is quiet. */

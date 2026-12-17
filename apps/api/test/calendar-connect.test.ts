@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, expect, test } from 'vitest';
 import { calendarConnections, decrypt, type TenantContext } from '@roofline/db';
+import { describeConnection, resetConnectionHealth } from '../src/connections/registry.ts';
 import { readOAuthState } from '../src/calendar/oauth-state.ts';
 import { accessTokenFor } from '../src/calendar/tokens.ts';
 import { CalendarAuthError, type ExternalCalendar } from '../src/providers/calendar.ts';
@@ -295,4 +296,25 @@ test('a read-only company cannot connect a calendar: connect and callback both r
     expect(res.headers.location).toBe(settingsUrl('failed'));
     expect(await connectionRows(t.seed.a.companyId)).toHaveLength(0);
   }
+});
+
+test('a provider that refuses the sign-in, or an exchange that fails, is reported to the Connections row', async () => {
+  resetConnectionHealth();
+  const owner = await actors.as('owner');
+  const refused = await owner.get(`${CALLBACK}?error=redirect_uri_mismatch&state=${encodeURIComponent(await mintState('owner'))}`);
+  expect(refused.headers.location).toBe(settingsUrl('failed'));
+  let row = await describeConnection({ config: t.deps.config }, 'google_oauth');
+  expect(row.lastError?.message).toContain('redirect_uri_mismatch');
+
+  resetConnectionHealth();
+  t.calendars.google.failNext(1);
+  const failed = await callbackWith(owner, await mintState('owner'));
+  expect(failed.headers.location).toBe(settingsUrl('failed'));
+  row = await describeConnection({ config: t.deps.config }, 'google_oauth');
+  expect(row.lastError?.message).toContain('Google would not finish the sign-in');
+
+  // A person who just cancels is not the setup's fault.
+  resetConnectionHealth();
+  await owner.get(`${CALLBACK}?error=access_denied&state=${encodeURIComponent(await mintState('owner'))}`);
+  expect((await describeConnection({ config: t.deps.config }, 'google_oauth')).lastError).toBeNull();
 });
