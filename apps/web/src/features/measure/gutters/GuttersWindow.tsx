@@ -509,6 +509,8 @@ function GuttersCard({
   onAddRun,
   onRemoveAdded,
   onTotal,
+  onUndo,
+  canUndo,
   adjustedBy,
   saveFailed,
 }: {
@@ -522,6 +524,8 @@ function GuttersCard({
   onAddRun: (label: string, lengthFt: number) => void;
   onRemoveAdded: (runId: string) => void;
   onTotal: (totalFt: number | null) => void;
+  onUndo: () => void;
+  canUndo: boolean;
   adjustedBy: GutterAdjustedBy | null;
   saveFailed: boolean;
 }) {
@@ -535,7 +539,7 @@ function GuttersCard({
   const placed = !scanning || scan.progress >= RUNS_TO;
   return (
     <section className={`${cardStyles.card} ${styles.card}`} aria-label={copy.cardLabel} data-gutters-card="" data-phase={scan.phase} data-editing={open ? 'true' : 'false'}>
-      <ScanCardHead title={title} scanning={scanning} elapsedMs={scan.elapsedMs} onRemeasure={scan.restart} />
+      <ScanCardHead title={title} scanning={scanning} elapsedMs={scan.elapsedMs} progress={scan.progress} onRemeasure={scan.restart} />
       <div className={cardStyles.scroll}>
         {open ? null : (
           <>
@@ -668,9 +672,16 @@ function GuttersCard({
                 ))}
               </div>
             </section>
-            <Button variant="default" size="sm" className={cardStyles.done} onClick={() => onEdit(false)}>
-              {copy.done}
-            </Button>
+            <div className={styles.markRow}>
+              {canUndo ? (
+                <Button variant="ghost" size="sm" onClick={onUndo} title={copy.undoShortcut}>
+                  {copy.undo}
+                </Button>
+              ) : null}
+              <Button variant="default" size="sm" className={cardStyles.done} onClick={() => onEdit(false)}>
+                {copy.done}
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -716,6 +727,7 @@ function Loaded({ m, server, onQuoteReady }: { m: MeasurementView; server: Gutte
   useEffect(() => onQuoteReady(done), [done, onQuoteReady]);
   const patch = usePatchGutters(m.id);
   const [adj, setAdj] = useState<GutterAdjustments>(server.adjustments);
+  const [history, setHistory] = useState<GutterAdjustments[]>([]);
   const [editing, setEditing] = useState(false);
 
   // Saves: 500 ms after the last change, one PATCH carries the whole set of adjustments
@@ -733,8 +745,7 @@ function Loaded({ m, server, onQuoteReady }: { m: MeasurementView; server: Gutte
     }
   }, []);
   useEffect(() => flush, [flush]);
-  const change = (next: GutterAdjustments) => {
-    setAdj(next);
+  const pushPatch = (next: GutterAdjustments) => {
     // Who changed it is the server's to write
     pending.current = {
       excludedRunIds: next.excludedRunIds,
@@ -746,6 +757,34 @@ function Loaded({ m, server, onQuoteReady }: { m: MeasurementView; server: Gutte
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, SAVE_DEBOUNCE_MS);
   };
+  const change = (next: GutterAdjustments) => {
+    setHistory((h) => [...h.slice(-29), adj]);
+    setAdj(next);
+    pushPatch(next);
+  };
+  const undo = () => {
+    const prev = history.at(-1);
+    if (prev === undefined) return;
+    setHistory((h) => h.slice(0, -1));
+    setAdj(prev);
+    pushPatch(prev);
+  };
+  const undoRef = useRef(undo);
+  useEffect(() => {
+    undoRef.current = undo;
+  });
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      const target = e.target;
+      if (target instanceof Element && target.closest('input, textarea, select')) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing]);
 
   // The numbers follow each change at once: the same pure rules the server uses, on the roof already loaded
   const roof = usableRoof(m.roof);
@@ -793,6 +832,8 @@ function Loaded({ m, server, onQuoteReady }: { m: MeasurementView; server: Gutte
                 onAddRun={addRun}
                 onRemoveAdded={removeAdded}
                 onTotal={setTotal}
+                onUndo={undo}
+                canUndo={history.length > 0}
                 adjustedBy={server.adjustments.adjustedBy}
                 saveFailed={patch.isError}
               />

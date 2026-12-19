@@ -190,18 +190,52 @@ const googleAds: LiveTest = async (config, fetchImpl) => {
   return { ok: true, message: `The sign-in and developer token work (${n} ad account${n === 1 ? '' : 's'} reachable).` };
 };
 
+export const LIVE_TEST_TIMEOUT_MS = 8_000;
+
+export function timedFetch(fetchImpl: typeof fetch, timeoutMs: number = LIVE_TEST_TIMEOUT_MS): typeof fetch {
+  return ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signals: AbortSignal[] = [timeout];
+    if (init?.signal) signals.push(init.signal);
+    else if (typeof Request !== 'undefined' && input instanceof Request && input.signal) signals.push(input.signal);
+    const signal = signals.length === 1 ? timeout : AbortSignal.any(signals);
+    return fetchImpl(input, { ...init, signal });
+  }) as typeof fetch;
+}
+
+function isTimeoutError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return err.name === 'TimeoutError' || err.name === 'AbortError';
+}
+
+function withLiveTimeout(service: string, test: LiveTest, timeoutMs: number = LIVE_TEST_TIMEOUT_MS): LiveTest {
+  return async (config, fetchImpl) => {
+    try {
+      return await test(config, timedFetch(fetchImpl, timeoutMs));
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        return { ok: false, message: `${service} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
+      }
+      if (err instanceof TypeError) {
+        return { ok: false, message: `${service} could not be reached.` };
+      }
+      throw err;
+    }
+  };
+}
+
 /** The live tests, by service. Later tracks add theirs here (EagleView token fetch, ads account info, ...). */
 export const LIVE_TESTS: Partial<Record<ServiceId, LiveTest>> = {
-  anthropic,
-  twilio,
-  postmark,
-  stripe,
-  google_oauth: oauthLiveTest('google'),
-  microsoft_oauth: oauthLiveTest('microsoft'),
-  geocodio,
-  google_maps: googleMaps,
-  r2,
-  eagleview,
-  meta_ads: metaAds,
-  google_ads: googleAds,
+  anthropic: withLiveTimeout('Anthropic', anthropic),
+  twilio: withLiveTimeout('Twilio', twilio),
+  postmark: withLiveTimeout('Postmark', postmark),
+  stripe: withLiveTimeout('Stripe', stripe),
+  google_oauth: withLiveTimeout('Google', oauthLiveTest('google')),
+  microsoft_oauth: withLiveTimeout('Microsoft', oauthLiveTest('microsoft')),
+  geocodio: withLiveTimeout('Geocodio', geocodio),
+  google_maps: withLiveTimeout('Google', googleMaps),
+  r2: withLiveTimeout('R2', r2),
+  eagleview: withLiveTimeout('EagleView', eagleview),
+  meta_ads: withLiveTimeout('Meta', metaAds),
+  google_ads: withLiveTimeout('Google Ads', googleAds),
 };

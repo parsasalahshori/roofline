@@ -263,7 +263,8 @@ struct GuidedScanFlow: View {
             case .scanning:
                 ScanCaptureOverlay(ui: controller.scanUi, shots: model.shots, finding: model.finding, corners: model.windowCorners, title: title,
                                    onClose: { model.cancel(); onClose() }, onRedo: { model.redo() }, onShutter: { controller.scanManualShutter() },
-                                   onNext: { controller.scanFinishSweep() }, onSkip: { controller.scanSkipCorner() }, onStop: { model.finish() })
+                                   onNext: { controller.scanFinishSweep() }, onSkip: { controller.scanSkipCorner() }, onStop: { model.finish() },
+                                   isDepthSensor: controller.lidar)
             case .working:
                 ScanWorkingOverlay(photos: model.shots.count)
             case .needWindow:
@@ -271,16 +272,22 @@ struct GuidedScanFlow: View {
                     FreezeFrameEditor(capture: key.capture, earlier: [], title: title, start: (FreezeProposal.inset(view: key.view), .notFound), allowAnother: false,
                                       onClose: { model.cancel(); onClose() }, onRetake: { model.redo() }, onAddAnother: { _ in },
                                       onUse: { model.outlined($0.windowPointsM) })
+                } else {
+                    ScanNoticeView(symbol: "camera.metering.unknown", title: "We couldn't find the window",
+                                   message: "Try scanning again, or take one photo instead.", action: "Scan again", onAction: { model.redo() },
+                                   secondaryAction: ("Take one photo instead", onSinglePhoto), onClose: onClose)
                 }
             case .result:
                 ScanResultView(model: model, title: title, onUse: { onUse(model) }, onAgain: { model.redo() }, onClose: { model.cancel(); onClose() })
                     .transition(reduceMotion ? .identity : .opacity)
             case .interrupted:
                 ScanNoticeView(symbol: "exclamationmark.triangle", title: "We lost track of the room",
-                               message: "Move slowly and keep the wall in view. Start the scan again.", action: "Scan again", onAction: { model.redo() }, onClose: onClose)
+                               message: "Move slowly and keep the wall in view, or take one photo instead.", action: "Scan again", onAction: { model.redo() },
+                               secondaryAction: ("Take one photo instead", onSinglePhoto), onClose: onClose)
             case .tooFew:
                 ScanNoticeView(symbol: "camera.metering.unknown", title: "That was a little quick",
-                               message: "We need a few photos from different spots. Step slowly left and right, then try again.", action: "Scan again", onAction: { model.redo() }, onClose: onClose)
+                               message: "We need a few photos from different spots. Step slowly left and right, or take one photo instead.", action: "Scan again", onAction: { model.redo() },
+                               secondaryAction: ("Take one photo instead", onSinglePhoto), onClose: onClose)
             }
         }
         .animation(reduceMotion ? nil : .default, value: model.stage)

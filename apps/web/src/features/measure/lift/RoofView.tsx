@@ -521,10 +521,6 @@ function Stage({ m, slots, roof, scan, captured }: { m: MeasurementView; slots: 
     <div className={styles.frame}>
       <div ref={boxRef} className={styles.mapBox} data-phase={scan.phase} data-editing={editing || drawMode ? 'true' : 'false'}>
         <div ref={containerRef} className={styles.map} role="region" aria-label={liftMeasure.mapLabel} />
-        <div className={styles.topLeft}>
-          <ImageryChip scanning={scan.phase === 'scanning' || saving} captured={captured} />
-        </div>
-        {roofDrawn && model !== null ? <Legend model={model} /> : null}
         {scan.phase === 'scanning' ? <RoofScanOverlay instance={map} ring={ring} scan={scan} /> : null}
         <ScaleAndNorth latitude={m.center[1]} zoom={zoom} />
         <Credits>
@@ -532,8 +528,12 @@ function Stage({ m, slots, roof, scan, captured }: { m: MeasurementView; slots: 
           {noRoofPhotoKey() ? <span>{connections.basicMap}</span> : null}
           {footprintsShown(m, editing) ? <span>{legal.footprintAttribution}</span> : null}
         </Credits>
-        {/* The notices at the top and the card at the bottom share one column, so they can never overlap */}
+        {/* Imagery chip, legend, notices and the card share one flex column, so they can never overlap on narrow screens */}
         <div className={styles.overlay}>
+          <div className={styles.hudTop} data-hud-top="">
+            <ImageryChip scanning={scan.phase === 'scanning' || saving} captured={captured} />
+            {roofDrawn && model !== null ? <Legend model={model} /> : null}
+          </div>
           <Notices roof={{ mapFailed, roofPhotoExpired, locked, problem, saveFailed, drawMode, finishDrawing, clearDrawing }} />
           <div className={styles.overlaySpacer} />
           {scan.phase === 'idle' ? null : (

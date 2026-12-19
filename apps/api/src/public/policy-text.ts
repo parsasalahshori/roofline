@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { PolicyCompany } from '@roofline/db/system';
 import { displayUsPhone } from '@roofline/shared';
 
@@ -48,6 +49,9 @@ function partiesHtml(c: PolicyCompany): { legal: string; name: string; who: stri
   return { legal, name, who };
 }
 
+const POLICY_STYLE = 'body { max-width: 40rem; margin: 0 auto; padding: 1rem; font-family: system-ui, sans-serif; line-height: 1.5; }';
+export const POLICY_STYLE_HASH = `'sha256-${createHash('sha256').update(POLICY_STYLE, 'utf8').digest('base64')}'`;
+
 function documentHtml(title: string, body: string): string {
   return [
     '<!doctype html>',
@@ -58,7 +62,7 @@ function documentHtml(title: string, body: string): string {
     `<meta name="policy-version" content="${POLICY_TEMPLATE_VERSION}">`,
     `<title>${escapeHtml(title)}</title>`,
     '<style>',
-    'body { max-width: 40rem; margin: 0 auto; padding: 1rem; font-family: system-ui, sans-serif; line-height: 1.5; }',
+    POLICY_STYLE,
     '</style>',
     '</head>',
     '<body>',
@@ -79,7 +83,7 @@ export function privacyPolicyHtml(c: PolicyCompany): string {
 </section>
 <section>
 <h2>How we use it</h2>
-<p>${legal} uses this information to respond to requests, provide estimates and roofing services, and communicate with customers about their projects.</p>
+<p>${legal} uses this information to respond to requests, provide estimates and home improvement services, and communicate with customers about their projects.</p>
 </section>
 <section>
 <h2>Text messaging</h2>

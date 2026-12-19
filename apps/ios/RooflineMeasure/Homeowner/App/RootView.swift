@@ -95,7 +95,7 @@ struct LaunchScreen: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Opening WinChoice")
+        .accessibilityLabel("Opening \(store.brand.name)")
     }
 }
 

@@ -1,16 +1,119 @@
 import { createHash } from 'node:crypto';
 import type { Request, RequestHandler } from 'express';
-import { ipKeyGenerator, MemoryStore, type Options, rateLimit } from 'express-rate-limit';
+import { type ClientRateLimitInfo, ipKeyGenerator, type Options, rateLimit, type Store } from 'express-rate-limit';
 import type { SessionInfo } from './auth/sessions.ts';
 import type { Config } from './config.ts';
 import { AppError, MESSAGES } from './errors.ts';
 import { MAX_EMAIL_LENGTH } from './validate.ts';
 
 /*
- * Rate limiters. The counters live in this process's memory (express-rate-limit's default store),
- * which is right for one API instance; with several instances behind a load balancer each would
- * count on its own and a shared store would be needed.
+ * Rate limiters. The counters live in this process's memory (`BoundedMemoryStore`, single-instance
+ * deployment; with several instances behind a load balancer each would count on its own and a
+ * shared store would be needed). Every in-memory store enforces TTL expiration and a hard key cap
+ * so key-spraying cannot grow process memory without bound.
  */
+
+export const DEFAULT_RATE_LIMIT_MAX_KEYS = 10_000;
+
+/**
+ * In-memory `express-rate-limit` Store with TTL expiration and bounded key capacity (oldest-first
+ * eviction after expired entries are pruned).
+ */
+export class BoundedMemoryStore implements Store {
+  readonly localKeys = true;
+  private readonly hits = new Map<string, { totalHits: number; resetTime: Date }>();
+  private readonly maxKeys: number;
+  private readonly nowFn: () => number;
+  private windowMs = 60_000;
+  private sweepTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(opts: { maxKeys?: number; now?: () => number; windowMs?: number } = {}) {
+    this.maxKeys = Math.max(1, opts.maxKeys ?? DEFAULT_RATE_LIMIT_MAX_KEYS);
+    this.nowFn = opts.now ?? Date.now;
+    if (opts.windowMs !== undefined) this.windowMs = Math.max(1, opts.windowMs);
+  }
+
+  init(options: Options): void {
+    this.windowMs = Math.max(1, options.windowMs);
+    if (this.sweepTimer === null) {
+      const interval = Math.max(5_000, Math.min(this.windowMs, 60_000));
+      this.sweepTimer = setInterval(() => this.pruneExpired(), interval);
+      this.sweepTimer.unref?.();
+    }
+  }
+
+  get size(): number {
+    return this.hits.size;
+  }
+
+  pruneExpired(nowMs: number = this.nowFn()): void {
+    for (const [key, entry] of this.hits) {
+      if (entry.resetTime.getTime() <= nowMs) this.hits.delete(key);
+    }
+  }
+
+  get(key: string): ClientRateLimitInfo | undefined {
+    const entry = this.hits.get(key);
+    if (entry === undefined) return undefined;
+    if (entry.resetTime.getTime() <= this.nowFn()) {
+      this.hits.delete(key);
+      return undefined;
+    }
+    return { totalHits: entry.totalHits, resetTime: entry.resetTime };
+  }
+
+  increment(key: string): ClientRateLimitInfo {
+    const now = this.nowFn();
+    const existing = this.hits.get(key);
+    if (existing !== undefined && existing.resetTime.getTime() > now) {
+      existing.totalHits += 1;
+      // Refresh LRU order.
+      this.hits.delete(key);
+      this.hits.set(key, existing);
+      return { totalHits: existing.totalHits, resetTime: existing.resetTime };
+    }
+    if (existing !== undefined) {
+      this.hits.delete(key);
+    }
+    if (this.hits.size >= this.maxKeys) {
+      this.pruneExpired(now);
+      while (this.hits.size >= this.maxKeys) {
+        const oldest = this.hits.keys().next().value;
+        if (oldest === undefined) break;
+        this.hits.delete(oldest);
+      }
+    }
+    const created = { totalHits: 1, resetTime: new Date(now + this.windowMs) };
+    this.hits.set(key, created);
+    return { totalHits: created.totalHits, resetTime: created.resetTime };
+  }
+
+  decrement(key: string): void {
+    const entry = this.hits.get(key);
+    if (entry === undefined) return;
+    if (entry.resetTime.getTime() <= this.nowFn()) {
+      this.hits.delete(key);
+      return;
+    }
+    if (entry.totalHits > 0) entry.totalHits -= 1;
+  }
+
+  resetKey(key: string): void {
+    this.hits.delete(key);
+  }
+
+  resetAll(): void {
+    this.hits.clear();
+  }
+
+  shutdown(): void {
+    if (this.sweepTimer !== null) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
+    }
+    this.hits.clear();
+  }
+}
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -53,6 +156,7 @@ export function apiRateLimit(config: Pick<Config, 'API_RATE_LIMIT_PER_MIN'>): Re
   return rateLimit({
     windowMs: MINUTE_MS,
     limit: config.API_RATE_LIMIT_PER_MIN,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req, res) => {
@@ -77,6 +181,7 @@ export function publicRateLimit(): RequestHandler {
   return rateLimit({
     windowMs: MINUTE_MS,
     limit: PUBLIC_RATE_LIMIT_PER_MIN,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? 'unknown')}`,
@@ -101,6 +206,7 @@ export function publicPageRateLimit(scope: string, limit: number = PUBLIC_PAGE_R
   return rateLimit({
     windowMs: MINUTE_MS,
     limit,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `${scope}:${ipKeyGenerator(req.ip ?? 'unknown')}`,
@@ -171,11 +277,13 @@ export function loginRateLimit(limits: LoginLimits = LOGIN_LIMITS): RequestHandl
       ...failuresOnly,
       windowMs: LOGIN_WINDOW_MS,
       limit: limits.perIp,
+      store: new BoundedMemoryStore(),
       keyGenerator: (req) => `login-ip:${ipKeyGenerator(req.ip ?? 'unknown')}`,
     }),
     rateLimit({
       windowMs: LOGIN_WINDOW_MS,
       limit: limits.perIpAndEmail,
+      store: new BoundedMemoryStore(),
       skipSuccessfulRequests: true,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
@@ -186,6 +294,7 @@ export function loginRateLimit(limits: LoginLimits = LOGIN_LIMITS): RequestHandl
       ...failuresOnly,
       windowMs: HOUR_MS,
       limit: limits.perEmail,
+      store: new BoundedMemoryStore(),
       // Only an email of a possible length gets a bucket; anything else is refused as invalid (400).
       skip: (req) => {
         const email = loginEmail(req.body);
@@ -197,6 +306,7 @@ export function loginRateLimit(limits: LoginLimits = LOGIN_LIMITS): RequestHandl
       ...failuresOnly,
       windowMs: LOGIN_GLOBAL_WINDOW_MS,
       limit: limits.global,
+      store: new BoundedMemoryStore({ maxKeys: 4 }),
       keyGenerator: () => 'login-global',
     }),
   ];
@@ -212,6 +322,7 @@ export function googleRateLimit(): RequestHandler {
   return rateLimit({
     windowMs: LOGIN_WINDOW_MS,
     limit: GOOGLE_ATTEMPTS,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `google:${ipKeyGenerator(req.ip ?? 'unknown')}`,
@@ -231,6 +342,7 @@ export function signupRateLimit(): RequestHandler {
   return rateLimit({
     windowMs: HOUR_MS,
     limit: SIGNUP_PER_IP_PER_HOUR,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `signup:${ipKeyGenerator(req.ip ?? 'unknown')}`,
@@ -250,8 +362,7 @@ export function signupRateLimit(): RequestHandler {
 export function signupTakenRateLimit(): RequestHandler {
   // Checked before the request and recorded only once it was answered 409, so sign-ups in flight at
   // the same moment (which may all succeed) never use up the budget.
-  const store = new MemoryStore();
-  // MemoryStore reads only windowMs from the options.
+  const store = new BoundedMemoryStore();
   store.init({ windowMs: HOUR_MS } as Options);
   return async (req, res, next) => {
     const key = `signup-taken:${ipKeyGenerator(req.ip ?? 'unknown')}`;
@@ -267,15 +378,14 @@ export function signupTakenRateLimit(): RequestHandler {
 }
 
 /**
- * A counter outside the request chain, in the same in-process store the limiters use: the
+ * A counter outside the request chain, in the same bounded in-process store the limiters use: the
  * returned function answers true for the first `limit` calls with one key in each window of
  * `windowMs`, and false after that. For things a route does on the side, like a warning email.
  */
-export function createAllowance(windowMs: number, limit: number): (key: string) => Promise<boolean> {
-  const store = new MemoryStore();
-  // MemoryStore reads only windowMs from the options.
+export function createAllowance(windowMs: number, limit: number, maxKeys = DEFAULT_RATE_LIMIT_MAX_KEYS): (key: string) => Promise<boolean> {
+  const store = new BoundedMemoryStore({ maxKeys });
   store.init({ windowMs } as Options);
-  return async (key) => (await store.increment(key)).totalHits <= limit;
+  return async (key) => store.increment(key).totalHits <= limit;
 }
 
 /**
@@ -307,11 +417,13 @@ export function resetRequestRateLimit(): RequestHandler[] {
     rateLimit({
       ...common,
       limit: RESET_REQUEST_PER_IP_PER_HOUR,
+      store: new BoundedMemoryStore(),
       keyGenerator: (req) => `reset-ip:${ipKeyGenerator(req.ip ?? 'unknown')}`,
     }),
     rateLimit({
       ...common,
       limit: RESET_REQUEST_PER_EMAIL_PER_HOUR,
+      store: new BoundedMemoryStore(),
       skip: (req) => {
         const email = loginEmail(req.body);
         return email === '' || email.length > MAX_EMAIL_LENGTH;
@@ -330,6 +442,7 @@ export function resendVerificationRateLimit(): RequestHandler {
   return rateLimit({
     windowMs: HOUR_MS,
     limit: RESEND_PER_USER_PER_HOUR,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => {
@@ -361,10 +474,11 @@ export function inviteRateLimit(isNewCompany: (req: Request) => Promise<boolean>
   };
   const ipKey = (req: Request) => `invite-ip:${ipKeyGenerator(req.ip ?? 'unknown')}`;
   return [
-    rateLimit({ ...common, limit: INVITES_PER_IP_PER_HOUR, keyGenerator: ipKey, handler }),
+    rateLimit({ ...common, limit: INVITES_PER_IP_PER_HOUR, store: new BoundedMemoryStore(), keyGenerator: ipKey, handler }),
     rateLimit({
       ...common,
       limit: INVITES_PER_USER_PER_HOUR,
+      store: new BoundedMemoryStore(),
       keyGenerator: (req) => {
         const session = req.session as SessionInfo | undefined;
         return session ? `invite-user:${session.userId}` : ipKey(req);
@@ -373,6 +487,7 @@ export function inviteRateLimit(isNewCompany: (req: Request) => Promise<boolean>
     }),
     rateLimit({
       ...common,
+      store: new BoundedMemoryStore(),
       limit: async (req) => {
         const session = req.session as SessionInfo | undefined;
         if (!session) return INVITES_PER_NEW_COMPANY_PER_HOUR;
@@ -405,12 +520,14 @@ export function acceptInviteRateLimit(): RequestHandler[] {
     rateLimit({
       ...common,
       limit: ACCEPT_INVITE_PER_IP,
+      store: new BoundedMemoryStore(),
       keyGenerator: (req) => `accept-ip:${ipKeyGenerator(req.ip ?? 'unknown')}`,
       handler,
     }),
     rateLimit({
       ...common,
       limit: ACCEPT_INVITE_FAILURES,
+      store: new BoundedMemoryStore(),
       skipSuccessfulRequests: true,
       keyGenerator: (req) => {
         const token = (req.body as { token?: unknown } | undefined)?.token;
@@ -431,6 +548,7 @@ function perSessionPerMinute(limit: number): RequestHandler {
   return rateLimit({
     windowMs: MINUTE_MS,
     limit,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req, res) => {

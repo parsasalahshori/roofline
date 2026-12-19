@@ -18,6 +18,18 @@ const START_ZOOM = 5;
 const MIN_ZOOM = 2;
 const MAX_ZOOM = 12;
 
+/** Checks the browser's camera permission state when supported (never throws if unsupported). */
+async function isCameraDenied(): Promise<boolean> {
+  try {
+    const perms = navigator.permissions;
+    if (!perms || typeof perms.query !== 'function') return false;
+    const status = await perms.query({ name: 'camera' as PermissionName });
+    return status.state === 'denied';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Measuring a window with a bank card lying flat on the glass: one photo (taken here with the camera), then the four
  * corners of the card, then the four corners of the window frame. Hands back the same fields the iPhone app sends
@@ -38,19 +50,35 @@ export function CardCapture({
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cameraBlocked, setCameraBlocked] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const [focus, setFocus] = useState<Pt | null>(null);
   const [zoom, setZoom] = useState(START_ZOOM);
   const [cardPts, setCardPts] = useState<Pt[]>([]);
   const [framePts, setFramePts] = useState<Pt[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  const libraryInput = useRef<HTMLInputElement>(null);
   const url = useRef<string | null>(null);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    let live = true;
+    void isCameraDenied().then((denied) => {
+      if (live && denied) setCameraBlocked(true);
+    });
+    return () => {
+      live = false;
       if (url.current !== null) URL.revokeObjectURL(url.current);
-    },
-    [],
-  );
+    };
+  }, []);
+
+  const openCamera = async () => {
+    if (await isCameraDenied()) {
+      setCameraBlocked(true);
+      return;
+    }
+    setCameraBlocked(false);
+    input.current?.click();
+  };
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.currentTarget.files?.[0];
@@ -58,6 +86,7 @@ export function CardCapture({
     if (file === undefined) return;
     setBusy(true);
     setError(null);
+    setPhotoFailed(false);
     try {
       const prepared = await preparePhoto(file, maxPhotoBytes);
       if (!prepared.ok) {
@@ -97,59 +126,98 @@ export function CardCapture({
   };
 
   const camera = (
-    <>
-      <Button size="lg" busy={busy} onClick={() => input.current?.click()}>
+    <div className={styles.cameraActions}>
+      <Button size="lg" busy={busy} onClick={() => void openCamera()}>
         {photo === null ? copy.cardTake : copy.cardRetake}
       </Button>
+      <Button variant="ghost" disabled={busy} onClick={() => libraryInput.current?.click()}>
+        {copy.cardLibrary}
+      </Button>
       <input ref={input} className="visually-hidden" type="file" accept="image/*" capture="environment" aria-label={copy.cardPhotoLabel} onChange={(e) => void onFile(e)} data-card-photo="" />
-    </>
+      <input ref={libraryInput} className="visually-hidden" type="file" accept="image/*" aria-label={copy.cardLibraryLabel} onChange={(e) => void onFile(e)} data-card-library="" />
+    </div>
   );
 
   if (photo === null) {
     return (
       <div className={styles.stack} data-card-phase="photo">
+        <p className={styles.stepLine}>{copy.cardStepPhoto}</p>
         <p className={styles.text}>{copy.cardIntro}</p>
+        <p className={styles.small}>{copy.cardCameraTip}</p>
         {busy ? <p role="status">{copy.cardUploading}</p> : null}
-        {error !== null ? <Banner tone="danger">{error}</Banner> : null}
+        {cameraBlocked ? (
+          <div role="alert">
+            <Banner tone="warning">{copy.cardCameraBlocked}</Banner>
+          </div>
+        ) : null}
+        {error !== null ? (
+          <div role="alert">
+            <Banner tone="danger">{error}</Banner>
+          </div>
+        ) : null}
         {camera}
       </div>
     );
   }
   const cornerName = names[(phase === 'card' ? cardPts.length : framePts.length) % 4]!;
   const editing = phase === 'card' ? cardPts : framePts;
-  const prompt = phase === 'find' ? copy.cardFind : phase === 'card' ? copy.cardTapCard(cornerName) : phase === 'frame' ? copy.cardTapFrame(cornerName) : copy.cardPlaced(4, 4);
+  const prompt = phase === 'find' ? copy.cardFind : phase === 'card' ? copy.cardTapCard(cornerName) : phase === 'frame' ? copy.cardTapFrame(cornerName) : copy.cardReadyPrompt;
   return (
     <div className={styles.stack} data-card-phase={phase}>
       <p className={styles.stepLine}>{phase === 'find' || phase === 'card' ? copy.cardStepCard : copy.cardStepFrame}</p>
       <p className={styles.prompt} role="status" aria-live="polite" data-card-prompt="">
         {prompt}
       </p>
-      <TapPhoto
-        key={phase === 'find' ? 'find' : phase === 'card' ? 'card' : 'frame'}
-        src={photo.src}
-        width={photo.up.widthPx}
-        height={photo.up.heightPx}
-        points={editing}
-        onChange={phase === 'card' ? setCardPts : setFramePts}
-        kind={phase === 'find' || phase === 'card' ? 'card' : 'frame'}
-        view={phase === 'card' && focus !== null ? { zoom, cx: focus[0], cy: focus[1] } : null}
-        onPick={phase === 'find' ? setFocus : undefined}
-        locked={phase === 'frame' || phase === 'ready' ? cardPts : []}
-        cornerLabel={(i) => copy.cardCornerLabel(phase === 'card' || phase === 'find' ? copy.cardCardWord : copy.cardWindowWord, names[i]!)}
-        areaLabel={copy.cardPhotoArea}
-      />
-      {phase === 'card' ? (
+      {photoFailed ? (
+        <div role="alert">
+          <Banner tone="danger">{copy.cardPhotoFailed}</Banner>
+        </div>
+      ) : (
+        <TapPhoto
+          key={phase === 'find' ? 'find' : phase === 'card' ? 'card' : 'frame'}
+          src={photo.src}
+          width={photo.up.widthPx}
+          height={photo.up.heightPx}
+          points={editing}
+          onChange={phase === 'card' ? setCardPts : setFramePts}
+          kind={phase === 'find' || phase === 'card' ? 'card' : 'frame'}
+          view={phase === 'card' && focus !== null ? { zoom, cx: focus[0], cy: focus[1] } : null}
+          onPick={phase === 'find' ? setFocus : undefined}
+          locked={phase === 'frame' || phase === 'ready' ? cardPts : []}
+          cornerLabel={(i) => copy.cardCornerLabel(phase === 'card' || phase === 'find' ? copy.cardCardWord : copy.cardWindowWord, names[i]!)}
+          areaLabel={copy.cardPhotoArea}
+          onImageError={() => setPhotoFailed(true)}
+        />
+      )}
+      {phase === 'card' && !photoFailed ? (
         <div className={styles.zoomRow}>
           <Button variant="ghost" className={styles.ctl} disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z / 1.5))}>
             {copy.cardZoomOut}
           </Button>
+          <span className={styles.zoomLevel} aria-live="polite">
+            {copy.cardZoomLevel(zoom)}
+          </span>
           <Button variant="ghost" className={styles.ctl} disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z * 1.5))}>
             {copy.cardZoomIn}
           </Button>
         </div>
       ) : null}
-      {phase !== 'find' ? <p className={styles.small}>{copy.cardPlaced(editing.length, 4)}</p> : null}
-      {error !== null ? <Banner tone="danger">{error}</Banner> : null}
+      {phase !== 'find' ? (
+        <p className={styles.small}>
+          {copy.cardPlaced(editing.length, 4)}
+          {editing.length > 0 ? ` · ${copy.cardFineTuneHint}` : ''}
+        </p>
+      ) : null}
+      {cameraBlocked ? (
+        <div role="alert">
+          <Banner tone="warning">{copy.cardCameraBlocked}</Banner>
+        </div>
+      ) : null}
+      {error !== null ? (
+        <div role="alert">
+          <Banner tone="danger">{error}</Banner>
+        </div>
+      ) : null}
       <div className={styles.row}>
         <Button variant="ghost" className={styles.ctl} disabled={focus === null} onClick={undo}>
           {copy.cardUndo}
@@ -166,7 +234,7 @@ export function CardCapture({
           {copy.cardRestart}
         </Button>
       </div>
-      {phase === 'ready' ? (
+      {phase === 'ready' && !photoFailed ? (
         <Button size="lg" onClick={finish}>
           {copy.cardUse}
         </Button>

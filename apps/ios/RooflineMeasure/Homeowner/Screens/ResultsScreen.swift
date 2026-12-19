@@ -12,7 +12,20 @@ struct ResultsScreen: View {
                 homeCard
                 windowsCard
                 if store.offline {
-                    InfoPanel(icon: .info, text: "You're offline. We'll refresh this when you're back.").wcPanel()
+                    VStack(alignment: .leading, spacing: 8) {
+                        InfoPanel(icon: .info, text: "You're offline. We'll refresh this when you're back.", padded: false)
+                        Button {
+                            Task { await store.refresh() }
+                        } label: {
+                            Label("Refresh", systemImage: WCIcon.refresh.symbol)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .tint(Theme.ink)
+                        .frame(minHeight: Theme.minTap, alignment: .leading)
+                    }
+                    .padding(16)
+                    .wcPanel()
                 }
                 WCScrollFooter()
             }
@@ -47,7 +60,7 @@ struct ResultsScreen: View {
 
     /// The home: a house symbol, the address and the size under it, and Change.
     private var homeCard: some View {
-        HStack(spacing: 16) {
+        AdaptiveStack(alignment: .center, spacing: 16) {
             Image(systemName: "house.fill")
                 .font(.title2)
                 .foregroundStyle(Theme.red)

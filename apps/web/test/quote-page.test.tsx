@@ -565,6 +565,15 @@ describe('the satellite pictures cannot be trusted for the roof', () => {
     expect(await screen.findByRole('heading', { name: quote.resultsTitle })).toBeInTheDocument();
     expect(screen.queryByText(SENTENCE)).not.toBeInTheDocument();
   });
+
+  it('offers Use a different address on the satellite-unusable screen to return to step 1', async () => {
+    const user = userEvent.setup();
+    setup({ [`POST ${BASE}/estimate`]: () => ({ body: { ...READY, status: 'fallback', roof: null, windows: null, outline: null, notice: 'satellite-unusable' } }) });
+    await getEstimate(user, ['roof']);
+    const startOver = await screen.findByRole('button', { name: quote.startOver });
+    await user.click(startOver);
+    expect(await screen.findByLabelText(quote.addressLabel)).toBeInTheDocument();
+  });
 });
 
 describe('Measuring the windows: by device', () => {

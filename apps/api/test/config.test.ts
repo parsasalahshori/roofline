@@ -84,6 +84,7 @@ describe('loadConfig', () => {
       LIVE_TEST_PHONES: [],
       LIVE_TEST_EMAILS: [],
       ESTIMATOR_AGENT_DAILY_CAP: 20,
+      GEOCODER_FALLBACK: 'public',
     });
   });
 
@@ -683,12 +684,15 @@ describe('buildDeps providers', () => {
     });
   });
 
-  test('without FAKE_PROVIDERS nothing is configured and texts are refused', async () => {
+  test('without FAKE_PROVIDERS nothing keyed is configured and texts are refused (public geocoder fallback stays available unless GEOCODER_FALLBACK=off)', async () => {
     await withDeps({}, (deps) => {
-      expect(deps.geocoder.configured).toBe(false);
+      expect(deps.geocoder.configured).toBe(true);
       expect(deps.billing.configured).toBe(false);
       expect(deps.registrar.configured).toBe(false);
       expect(deps.sms).toBeInstanceOf(DisabledSmsAdapter);
+    });
+    await withDeps({ GEOCODER_FALLBACK: 'off' }, (deps) => {
+      expect(deps.geocoder.configured).toBe(false);
     });
   });
 });

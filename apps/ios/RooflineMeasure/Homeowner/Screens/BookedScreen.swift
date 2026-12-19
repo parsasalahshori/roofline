@@ -63,7 +63,7 @@ struct BookedScreen: View {
         .listStyle(.insetGrouped)
         .scrollBounceBehavior(.basedOnSize)
         .wcFooter {
-            WCSecondaryButton(title: "Add to Calendar", icon: .calendar) { showCalendar = true }
+            WCSecondaryButton(title: "Add to Calendar", icon: .calendar, isEnabled: start != nil) { showCalendar = true }
             if let tel = store.companyPhone.flatMap(CallbackSentScreen.telURL) {
                 // The whole line is the link, so there is a full-size target to hit
                 Link(destination: tel) {
@@ -73,6 +73,7 @@ struct BookedScreen: View {
                         .frame(maxWidth: .infinity, minHeight: Theme.minTap)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Need another time? Call us.")
             } else {
                 Text("Need another time? Contact \(store.brand.name).").foregroundStyle(Theme.ink2)
                     .font(.footnote)

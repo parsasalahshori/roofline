@@ -8,6 +8,7 @@ import type { PinsResult } from '../../api/types.ts';
 import { connections } from '../../copy/connections.ts';
 import { noMaptilerKey } from '../../features/connections/mapKey.ts';
 import { mapCopy } from '../../copy/map.ts';
+import { legal } from '../../copy/legal.ts';
 import { storm as stormCopy } from '../../copy/storm.ts';
 import { footprintTilesInBox } from '@roofline/shared';
 import { type BuildingAt, useBuildingAt, useEstimateFromFootprint, useEstimateFromPoint, useLoadBuildings } from '../../features/estimator/api.ts';
@@ -66,8 +67,13 @@ const US_ZOOM = 3.5;
 const PINS_DEBOUNCE_MS = 300;
 
 /** The only place the two build-time map settings are read. It is called at use time, so tests can stub them. */
-function readMapEnv(): MapEnv {
-  return { maptilerKey: import.meta.env.VITE_MAPTILER_KEY, tiles: import.meta.env.VITE_MAP_TILES, imagery: import.meta.env.VITE_MAP_IMAGERY };
+export function readMapEnv(): MapEnv {
+  const tiles = import.meta.env.VITE_MAP_TILES;
+  return {
+    maptilerKey: import.meta.env.VITE_MAPTILER_KEY,
+    tiles: tiles === undefined ? 'osm' : tiles,
+    imagery: import.meta.env.VITE_MAP_IMAGERY,
+  };
 }
 
 /** The company's colour as the page has it now (the brand slot is written at run time), for the ring around a picked pin. */
@@ -396,7 +402,10 @@ export function MapView({ onOpen, onEstimate, pins: pinsAtStart = true }: MapVie
     else fromFootprint.mutate({ footprintId: roof.footprintId, lat: roof.lat, lng: roof.lng }, done);
   };
 
-  const satellite = satelliteAvailable(readMapEnv());
+  const env = readMapEnv();
+  const satellite = satelliteAvailable(env);
+  const osmActive = noMaptilerKey() && env.tiles === 'osm' && mode !== 'satellite';
+  const aerialFallbackActive = noMaptilerKey() && (env.tiles === 'aerial' || (mode === 'satellite' && env.imagery === 'aerial'));
   // A map error, or a pins request that failed (the last good pins stay on the map meanwhile).
   const showBanner = failed || pins.isError;
   const swathCount = shownStorm?.swaths?.features?.length ?? 0;
@@ -412,7 +421,20 @@ export function MapView({ onOpen, onEstimate, pins: pinsAtStart = true }: MapVie
         {hailOn && storm.data?.stale === true ? <p className={styles.banner}>{stormCopy.staleBanner}</p> : null}
         {findingRoof ? <p className={styles.banner}>{mapCopy.findingRoof}</p> : null}
       </div>
-      {noMaptilerKey() ? <p className={styles.keyNote}>{connections.basicMap}</p> : null}
+      {noMaptilerKey() ? (
+        <div className={styles.badges}>
+          <p className={styles.keyNote}>{connections.basicMap}</p>
+          {osmActive ? (
+            <p className={styles.sourceBadge} data-map-source="osm">
+              {mapCopy.sourceOsm(legal.mapAttribution)}
+            </p>
+          ) : aerialFallbackActive ? (
+            <p className={styles.sourceBadge} data-map-source="aerial">
+              {mapCopy.sourceAerial(legal.imageryAttribution)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div role="group" aria-label={mapCopy.layersLabel} className={styles.controls}>
         <Button
           size="sm"

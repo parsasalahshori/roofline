@@ -75,3 +75,41 @@ public enum ServerAddress {
         return out
     }
 }
+
+/// Validates server and legal URLs against Release HTTPS requirements.
+public enum ServerURLPolicy {
+    /// True when the host is a local loopback address used during local development (`localhost`, `127.0.0.1`, `[::1]`, `::1`).
+    public static func isLoopbackHost(_ host: String) -> Bool {
+        let lower = host.lowercased()
+        return lower == "localhost" || lower == "127.0.0.1" || lower == "::1" || lower == "[::1]"
+    }
+
+    /// Validates an API base URL.
+    /// - When `allowLocalHTTP` is `false` (App Store Release builds), only `https://` URLs with a non-empty host are accepted.
+    /// - When `allowLocalHTTP` is `true` (Debug / tester builds), `https://` and `http://` are accepted.
+    public static func validatedServerURL(_ raw: String?, allowLocalHTTP: Bool) -> URL? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        if scheme == "https" { return url }
+        if allowLocalHTTP && scheme == "http" { return url }
+        return nil
+    }
+
+    /// Validates a server-supplied legal or promotional URL (`privacyUrl`, `termsUrl`, etc.).
+    /// Always requires `https://`, except `http://localhost` or `http://127.0.0.1` when `allowDebugLocalhost` is `true` (under `#if DEBUG`).
+    public static func validatedLegalURL(_ raw: String?, allowDebugLocalhost: Bool) -> URL? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host, !host.isEmpty else {
+            return nil
+        }
+        if scheme == "https" { return url }
+        if allowDebugLocalhost && scheme == "http" && isLoopbackHost(host) { return url }
+        return nil
+    }
+}

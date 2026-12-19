@@ -45,8 +45,10 @@ struct FreezeEditing {
     /// The window's own frame inside the rectangle (what it is, only when it was found for THIS rectangle) and its size.
     let windowOutline: [CGPoint]
     var windowSize: WindowFrameSize?
+    /// Live quality & sanity assessment (dimension bounds, perspective skew, photo agreement, depth coverage).
+    let assessment: MeasurementAssessment
 
-    init(capture: FrozenCapture, earlier: [FrozenResult], rect: FrozenRect?, frame: FreezeFrameFound? = nil) {
+    init(capture: FrozenCapture, earlier: [FrozenResult], rect: FrozenRect?, frame: FreezeFrameFound? = nil, depthFill: Double? = nil) {
         self.rect = rect
         photos = earlier.count + 1
         guard let rect = rect, let now = FrozenMeasure.measure(rect: rect, view: capture.view) else {
@@ -56,6 +58,7 @@ struct FreezeEditing {
             drawing = nil
             windowOutline = []
             windowSize = nil
+            assessment = WindowMeasurementQuality.assessFreezeFrame(result: nil, outlinePx: [], agreement: nil, depthFill: depthFill)
             return
         }
         if let f = frame, f.opening == rect {
@@ -74,7 +77,14 @@ struct FreezeEditing {
         // Photos that disagree are a window to check; the window is still this photo's rectangle, the one drawn
         let result = agree?.disagrees == true ? FrozenMeasure.withDoubt(now, device: capture.view.device) : now
         sent = result
-        drawing = FrozenMeasure.drawing(result, view: capture.view)
+        let builtDrawing = FrozenMeasure.drawing(result, view: capture.view)
+        drawing = builtDrawing
+        assessment = WindowMeasurementQuality.assessFreezeFrame(
+            result: result,
+            outlinePx: builtDrawing?.outline ?? [],
+            agreement: agree,
+            depthFill: depthFill
+        )
     }
 
     /// The straightened outline on the photo.
@@ -94,10 +104,25 @@ struct FreezeEditing {
     var heightText: String? { sent?.heightText }
     var widthIn: Double? { sent?.widthIn }
     var heightIn: Double? { sent?.heightIn }
+    /// Live W × H text formatted in eighth-inch fractions for the floating drag pill.
+    var liveDimensionText: String? {
+        guard let w = widthIn, let h = heightIn else { return nil }
+        return SizeWording.sizeText(widthIn: w, heightIn: h)
+    }
     /// Only photos that do not agree make a check: a rectangle cannot disagree with itself.
     var needsCheck: Bool { sent?.needsCheck ?? false }
     var photosDisagree: Bool { agreement?.disagrees ?? false }
     var canUse: Bool { sent != nil }
+    var confidenceTier: MeasurementConfidenceTier { assessment.tier }
+    /// Plausibility / skew warning shown before saving an obviously distorted or out-of-range quad.
+    var plausibilityWarning: String? {
+        guard assessment.needsAttention else { return nil }
+        return assessment.primaryHint
+    }
+    func canResetToDetected(_ detected: FrozenRect?) -> Bool {
+        guard let detected else { return false }
+        return rect != detected
+    }
     /// "Looks like a standard 24 × 36 window": a suggestion on the screen only; the measured size is what is sent and priced. A window's
     /// nominal size is its frame's, so it goes by the window's own size when that was found, else by the opening's.
     var standardSize: StandardWindowSize? {

@@ -24,11 +24,9 @@ no what-to-measure choice. Branches: an apartment, duplex or address the server 
 number, then the contact form, then "We'll call you"). It resumes where the homeowner left off
 (the request id and bearer token are in the **Keychain**, the last screen and rooms in UserDefaults).
 
-The results screen opens with the home from above (`Screens/HomeHero.swift`, `HomeOutlineGeometry.swift`): Apple's satellite
-imagery (MapKit only), the camera settling on the house, the server's roof ring (`home.outline.ring`, longitude/latitude) drawn
-round it on the map's own projection (`MapProxy`), then the cards. About 2.5 s, plays once per request, a tap skips it, and it never
-holds back the price (the pinned button is there throughout). With no outline, or when the phone is offline, it is the small static
-card as before.
+The results screen (`Screens/ResultsScreen.swift`) displays the homeowner's home summary card (address, floor count, exterior wall perimeter from `home.outline.ring`) and the expected window count range before starting room-by-room measurement. When offline, an inline notice offers one-tap refresh.
+
+Both the windows list (`Screens/ListScreen.swift`) and ready screen (`Screens/ReadyScreen.swift`) include a **Window Schedule Export** toolbar menu (`WindowScheduleExport` in `RooflineCore`, `ShareLink` in `Model/WindowScheduleShare.swift`) to share measured windows as a formula-safe CSV (`winchoice-windows-YYYY-MM-DD.csv`) or a readable room-by-room text summary.
 
 Five ways to measure, each saved as one window (**Scan the room, then close-ups** is described after the guided scan below and is listed first; the two Apple-only room scans are unchanged):
 
@@ -215,7 +213,7 @@ wordmark, no logo. Another company = another JSON, another target.
 RooflineMeasure/Homeowner/
   App/        WinChoiceApp, RootView (navigation), HomeownerStore (+Journey, +Windows), AppEnvironment, DEBUG launch + E2E
   API/        HomeownerAPI protocol, Live and Fake, the outbox transport, the Keychain vault
-  Model/      WindowRow (server and phone windows as one list), progress, address place
+  Model/      WindowRow (server and phone windows as one list), progress, address place, WindowScheduleShare (CSV & summary export)
   Screens/    01 to 15 and the call-back screens, the label sheet
   Measure/    the AR HUD, room scan screen and review, the card photo flow, the shared photo tap view
   Visualize/  See it in your home: the screen, the painter, the compositor, the thumbnails

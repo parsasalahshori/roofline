@@ -236,7 +236,7 @@ private let homeownerApiChecks: [Check] = [
         ctx.equal(Set(body.keys), ["address", "services"])
 
         let company = try JSONDecoder().decode(HomeownerCompany.self, from: Data("""
-        { "apiVersion": 1, "name": "Summit Ridge Roofing", "brandColor": "#155EAB", "phone": "+19495550123", "services": ["roof", "windows", "gutters"], "booking": false,
+        { "apiVersion": 1, "name": "Acme Windows", "brandColor": "#155EAB", "phone": "+19495550123", "services": ["roof", "windows", "gutters"], "booking": false,
           "privacyUrl": "https://p", "termsUrl": "https://t",
           "consent": { "version": "2026-10-16", "text": "By checking this box and clicking \\"Send my request\\", I agree ...", "textingText": "Text me too ..." },
           "windowStyles": [ { "key": "double-hung", "label": "Double-hung" }, { "bad": 1 } ], "trust": { "reviews": 4.9, "since": 2004 },
@@ -276,7 +276,7 @@ private let homeownerApiChecks: [Check] = [
         ctx.equal(Set(try json(contact).keys), ["firstName", "lastName", "phone", "email", "zip", "contactConsent", "textConsent", "consentVersion"])
     },
     Check("HomeownerSession and errors") { ctx in
-        let s = HomeownerSession(requestId: "r", token: "t", slug: "summit-ridge", address: "305 Ridgeway Dr", services: [.windows], createdAt: Date(timeIntervalSince1970: 1_000_000))
+        let s = HomeownerSession(requestId: "r", token: "t", slug: "winchoice", address: "305 Ridgeway Dr", services: [.windows], createdAt: Date(timeIntervalSince1970: 1_000_000))
         ctx.expect(!s.isExpired(now: Date(timeIntervalSince1970: 1_000_000 + 59 * 86_400)))
         ctx.expect(s.isExpired(now: Date(timeIntervalSince1970: 1_000_000 + 61 * 86_400)), "tokens last 60 days")
         var withExpiry = s

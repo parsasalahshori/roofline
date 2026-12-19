@@ -1,6 +1,9 @@
 #if STAFF_APP
+import os
 import RooflineCore
 import SwiftUI
+
+private let windowsListLogger = Logger(subsystem: "com.premjeetech.roofline.measure", category: "DebugLaunch")
 
 /// One address's windows: every window photographed or scanned (photos of one window grouped by windowKey), its
 /// size in eighths with its ±, a 'check' badge, and what is still waiting in the outbox.
@@ -96,7 +99,7 @@ struct WindowsListView: View {
             }
             if measurement == nil, DebugLaunch.start, DebugLaunch.once("start") {
                 await create()
-                print("[DebugLaunch] created measurement \(measurement?.id ?? "-") (pass -debugMeasurement <id> next time)")
+                windowsListLogger.debug("Created debug measurement \(measurement?.id ?? "-", privacy: .private)")
             }
             if let m = DebugLaunch.measure, DebugLaunch.once("measure") {
                 if m == "again", let g = groups.first { measureAgain(g) } else { addWindow() }

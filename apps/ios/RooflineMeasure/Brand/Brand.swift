@@ -1,4 +1,5 @@
 import Foundation
+import RooflineCore
 import SwiftUI
 
 /// One company's face in the homeowner app: its name, the quote slug the server knows it by, where the server is for each
@@ -59,16 +60,17 @@ struct Brand: Decodable, Equatable {
         return e164.flatMap { URL(string: "tel:\($0)") }
     }
 
-    /// The server for this build configuration (Debug: the local demo; Release: the demo server named in the JSON, which a
-    /// TestFlight tester can replace on the phone). Nil when there is none.
+    /// The server for this build configuration (Debug: the local demo; Release: HTTPS-only server named in the JSON, which a
+    /// TestFlight tester can replace on the phone). Nil when there is none or invalid.
     var serverURL: String? {
         #if DEBUG
         let s = server.debug ?? server.release
+        let allowLocalHTTP = true
         #else
         let s = server.release
+        let allowLocalHTTP = false
         #endif
-        guard let s = s, !s.isEmpty else { return nil }
-        return s
+        return ServerURLPolicy.validatedServerURL(s, allowLocalHTTP: allowLocalHTTP)?.absoluteString
     }
 
     /// The brand of this build.
@@ -84,7 +86,7 @@ struct Brand: Decodable, Equatable {
     }()
 
     static let fallback = Brand(
-        name: "WinChoice", appStoreName: "WinChoice", wordmark: "WinChoice", slug: "summit-ridge",
+        name: "WinChoice", appStoreName: "WinChoice", wordmark: "WinChoice", slug: "winchoice",
         server: Server(debug: "http://localhost:4500", release: "https://roofline-api.onrender.com"),
         colors: Colors(red: "#ED3A2B", redDark: "#FF5A4B", navy: "#112337", navyDeep: "#061F3F", blue: "#155EAB", blueDark: "#6EA8EF"),
         madeIn: "Vinyl windows made in Mountain Pine, Arkansas", factoryPlace: "Mountain Pine, Arkansas",

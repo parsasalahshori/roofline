@@ -43,7 +43,7 @@ import {
 import type { AppDeps } from '../app.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { type GeocodeResult, GeocoderUnavailableError } from '../providers/geocoder.ts';
-import { ensureFootprintTiles } from './footprint-tiles.ts';
+import { ensureFootprintTiles, footprintWaitBudget } from './footprint-tiles.ts';
 import { prefetchLidar } from '../providers/usgs-lidar-roof.ts';
 import { roof3dAt, roof3dForHome, roof3dOnBoughtLayers } from './roof-3d.ts';
 import { type PitchPick, pitchFromSolar, SOLAR_BUILDING_SNAP_M, solarAt, solarForHome } from './solar.ts';
@@ -97,7 +97,11 @@ async function lookUp(deps: AppDeps, text: string): Promise<GeocodeResult | null
   const map = lookedFor(deps);
   const k = text.trim().toLowerCase().replace(/\s+/g, ' ');
   const hit = map.get(k);
-  if (hit !== undefined && Date.now() - hit.at < LOOKED_TTL_MS) return hit.value;
+  if (hit !== undefined && Date.now() - hit.at < LOOKED_TTL_MS) {
+    map.delete(k);
+    map.set(k, hit);
+    return hit.value;
+  }
   try {
     const value = await deps.geocoder.geocode(text);
     map.set(k, { at: Date.now(), value });
@@ -541,7 +545,7 @@ export async function measureProperty(
     null,
   );
   const { tiles, state } = tilesFor(property, point);
-  const tilesLoaded = ensureFootprintTiles(deps, tiles, { state, waitMs: deps.config.FOOTPRINT_WAIT_MS });
+  const tilesLoaded = ensureFootprintTiles(deps, tiles, { state, waitMs: footprintWaitBudget(deps.config) });
   const queueIfNotReady = async (outcome: Awaited<typeof tilesLoaded>) => {
     if (outcome === 'ready') return;
     // Not loaded in time (it carries on here), or a load failed: the worker tries again too.

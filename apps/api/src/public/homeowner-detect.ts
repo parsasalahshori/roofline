@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type Router } from 'express';
 import type { AppDeps } from '../app.ts';
@@ -230,8 +230,13 @@ export function registerDetectRoutes(router: Router, o: { deps: AppDeps; budget:
       await mkdir(folder, { recursive: true });
       // Whole or not at all: a replay never reads half a file.
       const temp = `${target}.${process.pid}.part`;
-      await writeFile(temp, bytes);
-      await rename(temp, target);
+      try {
+        await writeFile(temp, bytes);
+        await rename(temp, target);
+      } catch (err) {
+        await unlink(temp).catch(() => undefined);
+        throw err;
+      }
       res.status(201).json({ ok: true, captureId, file, bytes: bytes.length });
     }),
   );

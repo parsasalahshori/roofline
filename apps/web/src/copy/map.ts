@@ -38,6 +38,9 @@ export const mapCopy = {
   roofFailed: 'Could not start an estimate for this roof. Try again.',
   /** Read aloud when a roof is picked. */
   roofPicked: 'Roof selected.',
+  /** Map source indicator when falling back to OpenStreetMap or Esri aerial without MapTiler. */
+  sourceOsm: (attribution: string) => `OpenStreetMap · ${attribution}`,
+  sourceAerial: (attribution: string) => `Aerial · ${attribution}`,
   /** Read aloud when the pins change. */
   summary: (customers: number, jobs: number): string =>
     `Map showing ${customers} ${customers === 1 ? 'customer' : 'customers'} and ${jobs} open ${jobs === 1 ? 'job' : 'jobs'}.`,

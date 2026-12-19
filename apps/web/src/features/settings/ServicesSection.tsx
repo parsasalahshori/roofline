@@ -1,4 +1,5 @@
 import { Banner, Button, Icon, Panel, Skeleton, Tag, type IconName, type TagTone } from '@roofline/ui';
+import { useState } from 'react';
 import { ApiError } from '../../api/client.ts';
 import { connections } from '../../copy/connections.ts';
 import { useConnections, useTestConnection } from '../connections/api.ts';
@@ -60,11 +61,16 @@ function Trace({ label, ok, message, at }: { label: string; ok: boolean | null; 
 
 function ServiceCard({ view }: { view: ConnectionView }) {
   const test = useTestConnection();
+  const [expanded, setExpanded] = useState(view.state !== 'connected');
   const look = LOOK[view.state];
   const add = view.state === 'connected' ? [] : namesToAdd(view);
   const demo = view.mode === 'demo' && view.state !== 'connected';
+  // Connected services start collapsed into a compact summary; anything needing attention stays expanded.
+  const isExpanded = view.state !== 'connected' || expanded;
+  const missingCredentials = view.missing.length > 0 || view.state === 'not_set';
   // A service tested a moment ago answers 429: a calm line, not an error
   const tooSoon = test.error instanceof ApiError && test.error.status === 429;
+  const compactSummary = view.powers[0] ?? connections.connectedSummaryFallback;
 
   return (
     <Panel
@@ -76,57 +82,86 @@ function ServiceCard({ view }: { view: ConnectionView }) {
           <Tag tone={look.tone} icon={look.icon}>
             {connections.serviceStates[view.state]}
           </Tag>
+          {view.state === 'connected' ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={styles.toggle}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((current) => !current)}
+            >
+              {expanded ? connections.hideDetails : connections.showDetails}
+              <Icon name={expanded ? 'chevd' : 'chev'} size={16} />
+            </Button>
+          ) : null}
         </span>
       }
     >
-      <div className={styles.body}>
-        {demo ? <p className={styles.help}>{connections.demoNoteLong}</p> : null}
-        {view.powers.length > 0 ? (
-          <div>
-            <p className={styles.label}>{connections.poweredLabel}</p>
-            <ul className={styles.powers}>
-              {view.powers.map((power) => (
-                <li key={power}>{power}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {add.length > 0 ? (
-          <div>
-            <p className={styles.label}>{connections.pasteLabel}</p>
-            <ul className={styles.names}>
-              {add.map((name) => (
-                <li key={name}>
-                  <code>{name}</code>
-                </li>
-              ))}
-            </ul>
-            <p className={styles.help}>{connections.pasteHere(KEYS_FILE)}</p>
-            <p className={styles.help}>{connections.pasteWebsite}</p>
-          </div>
-        ) : null}
-        {view.ownerSteps.length > 0 ? (
-          <div>
-            <p className={styles.label}>{connections.stepsTitle}</p>
-            <ul className={styles.steps}>
-              {view.ownerSteps.map((step) => (
-                <Step key={step.id} step={step} />
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {view.lastError !== null ? <Trace label={connections.lastErrorLabel} ok={null} message={view.lastError.message} at={view.lastError.at} /> : null}
-        {view.lastTest !== null ? <Trace label={connections.lastTestLabel} ok={view.lastTest.ok} message={view.lastTest.message} at={view.lastTest.at} /> : null}
-        {view.testable ? (
-          <div className={styles.actions}>
-            <Button variant="default" busy={test.isPending && test.variables === view.id} onClick={() => test.mutate(view.id)}>
-              {connections.test}
-            </Button>
-            {tooSoon ? <p className={styles.help}>{connections.testBusy}</p> : null}
-            {test.isError && !tooSoon ? <p className={styles.help}>{connections.testError}</p> : null}
-          </div>
-        ) : null}
-      </div>
+      {!isExpanded ? (
+        <div className={styles.compact} data-collapsed="true">
+          <p className={styles.compactText}>{compactSummary}</p>
+          {view.lastTest !== null ? (
+            <Trace label={connections.lastTestLabel} ok={view.lastTest.ok} message={view.lastTest.message} at={view.lastTest.at} />
+          ) : null}
+        </div>
+      ) : (
+        <div className={styles.body}>
+          {demo ? <p className={styles.help}>{connections.demoNoteLong}</p> : null}
+          {view.powers.length > 0 ? (
+            <div>
+              <p className={styles.label}>{connections.poweredLabel}</p>
+              <ul className={styles.powers}>
+                {view.powers.map((power) => (
+                  <li key={power}>{power}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {add.length > 0 ? (
+            <div>
+              <p className={styles.label}>{connections.pasteLabel}</p>
+              <ul className={styles.names}>
+                {add.map((name) => (
+                  <li key={name}>
+                    <code>{name}</code>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.help}>{connections.pasteHere(KEYS_FILE)}</p>
+              <p className={styles.help}>{connections.pasteWebsite}</p>
+            </div>
+          ) : null}
+          {view.ownerSteps.length > 0 ? (
+            <div>
+              <p className={styles.label}>{connections.stepsTitle}</p>
+              <ul className={styles.steps}>
+                {view.ownerSteps.map((step) => (
+                  <Step key={step.id} step={step} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {view.lastError !== null ? <Trace label={connections.lastErrorLabel} ok={null} message={view.lastError.message} at={view.lastError.at} /> : null}
+          {view.lastTest !== null ? <Trace label={connections.lastTestLabel} ok={view.lastTest.ok} message={view.lastTest.message} at={view.lastTest.at} /> : null}
+          {view.testable ? (
+            <div className={styles.actions}>
+              <Button
+                variant="default"
+                disabled={missingCredentials}
+                busy={test.isPending && test.variables === view.id}
+                onClick={() => {
+                  if (!missingCredentials) test.mutate(view.id);
+                }}
+              >
+                {connections.test}
+              </Button>
+              {missingCredentials ? <p className={styles.help}>{connections.testDisabledMissing}</p> : null}
+              {tooSoon ? <p className={styles.help}>{connections.testBusy}</p> : null}
+              {test.isError && !tooSoon ? <p className={styles.help}>{connections.testError}</p> : null}
+            </div>
+          ) : null}
+        </div>
+      )}
     </Panel>
   );
 }

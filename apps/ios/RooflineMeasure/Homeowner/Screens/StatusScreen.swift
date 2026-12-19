@@ -57,6 +57,38 @@ private struct OrderTab: View {
 
     var body: some View {
         List {
+            if store.statusError != nil || store.offline {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label {
+                            Text(store.statusError ?? LiveHomeownerAPI.offlineMessage)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warnText)
+                        }
+                        Button {
+                            Task { await store.loadStatus() }
+                        } label: {
+                            Label("Try again", systemImage: WCIcon.refresh.symbol)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .tint(Theme.ink)
+                        .frame(minHeight: Theme.minTap, alignment: .leading)
+                        .accessibilityLabel("Retry loading order status")
+                    }
+                    .padding(.vertical, 2)
+                }
+            } else if store.loadingStatus && store.status == nil {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Checking your order status…").font(.subheadline).foregroundStyle(Theme.ink2)
+                    }
+                }
+            }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(OrderTimeline.headline(stage)).font(.title2.weight(.bold)).foregroundStyle(Theme.ink)
@@ -190,7 +222,37 @@ private struct WindowsTab: View {
     var body: some View {
         let rows = store.windowRows
         List {
+            if !store.failedItems.isEmpty || (store.offline && store.unsentCount > 0) {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label {
+                            Text(store.failedItems.first?.lastError ?? "Some windows are waiting for a connection.")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warnText)
+                        }
+                        Button {
+                            Task {
+                                for item in store.failedItems { await store.retry(item.id) }
+                                if store.failedItems.isEmpty { await store.syncWindows() }
+                            }
+                        } label: {
+                            Label("Try again", systemImage: WCIcon.refresh.symbol)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .tint(Theme.ink)
+                        .frame(minHeight: Theme.minTap, alignment: .leading)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
             Section {
+                if rows.isEmpty {
+                    Text("No windows measured yet.").font(.subheadline).foregroundStyle(Theme.ink2)
+                }
                 ForEach(rows, id: \.id) { row in
                     WindowListRow(row: row) {}
                         .listRowInsets(EdgeInsets())
@@ -217,6 +279,38 @@ private struct MessagesTab: View {
 
     var body: some View {
         List {
+            if store.statusError != nil || store.offline {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label {
+                            Text(store.statusError ?? LiveHomeownerAPI.offlineMessage)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warnText)
+                        }
+                        Button {
+                            Task { await store.loadStatus() }
+                        } label: {
+                            Label("Try again", systemImage: WCIcon.refresh.symbol)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .tint(Theme.ink)
+                        .frame(minHeight: Theme.minTap, alignment: .leading)
+                        .accessibilityLabel("Retry loading order status")
+                    }
+                    .padding(.vertical, 2)
+                }
+            } else if store.loadingStatus && store.status == nil {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Checking your order status…").font(.subheadline).foregroundStyle(Theme.ink2)
+                    }
+                }
+            }
             Section {
                 if let phone = store.companyPhone {
                     let digits = phone.filter { $0.isNumber || $0 == "+" }

@@ -327,7 +327,7 @@ export function windowMeasurementRoutes(deps: AppDeps): Router {
     if (!UUID.test(propertyId)) throw new AppError(400, CHECK_MESSAGE, 'propertyId');
     const row = await withTenant(pools, ctx, (tx) => getLatestWindowMeasurementForProperty(tx, ctx, propertyId));
     if (row === null) throw new AppError(404, MESSAGES.notFound);
-    res.json(toWindowView(row, clock.now()));
+    res.json(toWindowView(row, clock.now(), { photoTools: deps.config.WINDOWS_STREET_VIEW_TOOLS === true }));
   });
 
   router.post('/', async (req, res) => {
@@ -439,7 +439,7 @@ export function windowMeasurementRoutes(deps: AppDeps): Router {
       return row === null ? null : { row, created: true };
     });
     if (result === null) throw new AppError(404, MESSAGES.notFound);
-    res.status(result.created ? 201 : 200).json(toWindowView(result.row, clock.now()));
+    res.status(result.created ? 201 : 200).json(toWindowView(result.row, clock.now(), { photoTools: deps.config.WINDOWS_STREET_VIEW_TOOLS === true }));
   });
 
   // One photographed window taken off the list (and out of the left-out ids). A window already gone is a 200 too, so a
@@ -462,7 +462,7 @@ export function windowMeasurementRoutes(deps: AppDeps): Router {
       return updateWindowMeasurement(tx, ctx, id, { adjustments: next }, clock.now());
     });
     if (row === null) throw new AppError(404, MESSAGES.notFound);
-    res.json(toWindowView(row, clock.now()));
+    res.json(toWindowView(row, clock.now(), { photoTools: deps.config.WINDOWS_STREET_VIEW_TOOLS === true }));
   });
 
   // Google's Street View photo of the front, as taken for this measurement (anyone who may see the measurement).

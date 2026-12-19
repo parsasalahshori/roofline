@@ -363,6 +363,10 @@ function Signed({ proposal, token, polling }: { proposal: HomeownerView; token: 
             {homeowner.downloadPdf}
           </Button>
         </div>
+      ) : polling ? (
+        <div className={styles.dock} role="status" aria-label={homeowner.pdfPreparing}>
+          <Skeleton height="44px" />
+        </div>
       ) : null}
     </section>
   );

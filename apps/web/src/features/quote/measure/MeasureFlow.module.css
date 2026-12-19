@@ -259,6 +259,20 @@
 
 .zoomRow {
   display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoomLevel {
+  flex: none;
+  color: var(--ink-2);
+  font: 600 var(--font-size-min) / 1 var(--f-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cameraActions {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 

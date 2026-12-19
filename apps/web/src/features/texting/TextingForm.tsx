@@ -21,6 +21,7 @@ import {
   type TextingView,
 } from '@roofline/shared';
 import { texting } from '../../copy/texting.ts';
+import { safeHref } from '../../lib/safeUrl.ts';
 import { formErrors } from '../auth/formErrors.ts';
 import form from '../settings/form.module.css';
 import { useSubmitRegistration } from './api.ts';
@@ -175,10 +176,10 @@ export function TextingForm({ view }: { view: TextingView }) {
             </div>
             {useHostedPages ? (
               <div className={styles.links}>
-                <a className={styles.link} href={view.hostedPolicyUrls.privacy} target="_blank" rel="noreferrer">
+                <a className={styles.link} href={safeHref(view.hostedPolicyUrls.privacy)} target="_blank" rel="noreferrer">
                   {texting.hostedPrivacy}
                 </a>
-                <a className={styles.link} href={view.hostedPolicyUrls.terms} target="_blank" rel="noreferrer">
+                <a className={styles.link} href={safeHref(view.hostedPolicyUrls.terms)} target="_blank" rel="noreferrer">
                   {texting.hostedTerms}
                 </a>
               </div>

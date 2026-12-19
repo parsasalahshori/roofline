@@ -176,6 +176,7 @@ export const measureWindows = {
   rulerSizeLabel: 'Size',
   rulerCustomWidth: 'Width (in)',
   rulerCustomHeight: 'Height (in)',
+  rulerCustomRangeError: (min: number, max: number) => `Enter a number from ${min} to ${max} in.`,
   rulerMark: 'Mark the door',
   rulerMarkAgain: 'Mark the door again',
   rulerMarkStop: 'Stop marking the door',

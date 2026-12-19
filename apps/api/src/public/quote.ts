@@ -24,7 +24,7 @@ import { AppError, MESSAGES } from '../errors.ts';
 import { bookedTimes, bookVisit, HOUR_MS, offeredSlots, officeAlert, startFollowUp } from '../quote/booking.ts';
 import { estimateForAddress, type StoredSatellite, windowsForCount } from '../quote/estimate.ts';
 import { checkFormToken, issueFormToken, quoteIpHash, turnstileOn, verifyTurnstile } from '../quote/guards.ts';
-import { publicRateLimit } from '../rate-limit.ts';
+import { BoundedMemoryStore, publicRateLimit } from '../rate-limit.ts';
 import { emailField, noNul, parse, UUID } from '../validate.ts';
 import { policyUrls } from './policy-urls.ts';
 import { isFilled, originGuard, pageFor, raw, route } from './quote-access.ts';
@@ -122,6 +122,7 @@ function perIpLimit(scope: string, limit: number, windowMs = HOUR_MS): RequestHa
   return rateLimit({
     windowMs,
     limit,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `quote-${scope}:${ipKeyGenerator(req.ip ?? 'unknown')}`,

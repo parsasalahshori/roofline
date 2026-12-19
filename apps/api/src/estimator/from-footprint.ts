@@ -3,7 +3,7 @@ import { footprintTilesNear, metresToBuilding, outlineFromSolar, type Ring } fro
 import type { AppDeps } from '../app.ts';
 import { AppError } from '../errors.ts';
 import { GeocoderUnavailableError } from '../providers/geocoder.ts';
-import { ensureFootprintTiles } from './footprint-tiles.ts';
+import { ensureFootprintTiles, footprintWaitBudget } from './footprint-tiles.ts';
 import { measureProperty, saveHome } from './measure.ts';
 import { solarAt } from './solar.ts';
 
@@ -103,7 +103,7 @@ export async function buildingAt(deps: AppDeps, ctx: TenantContext, point: LngLa
   let hit = (await near())[0];
   if (hit === undefined) {
     const tiles = footprintTilesNear(point[0], point[1], TILE_MARGIN_M);
-    if ((await ensureFootprintTiles(deps, tiles, { waitMs: deps.config.FOOTPRINT_WAIT_MS })) === 'ready') hit = (await near())[0];
+    if ((await ensureFootprintTiles(deps, tiles, { waitMs: footprintWaitBudget(deps.config) })) === 'ready') hit = (await near())[0];
   }
   if (hit !== undefined) return buildingOf(hit.id, hit.ring);
   const solar = await solarAt(deps, point);

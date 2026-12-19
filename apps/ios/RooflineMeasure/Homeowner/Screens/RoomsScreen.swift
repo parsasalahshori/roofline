@@ -6,12 +6,16 @@ import SwiftUI
 struct RoomsScreen: View {
     @Environment(HomeownerStore.self) private var store
     @State private var typed = ""
+    @State private var roomNote: String?
     @FocusState private var typing: Bool
 
     var body: some View {
         let target = store.suggestedRoom
         List {
             Section {
+                if store.rooms.isEmpty {
+                    Text("Add a room below to begin measuring windows.").font(.subheadline).foregroundStyle(Theme.ink2)
+                }
                 ForEach(Array(store.rooms.enumerated()), id: \.offset) { _, room in
                     RoomRow(room: room, line: store.roomLine(room), done: store.roomHasWindows(room), suggested: room == target) { store.measure(room: room) }
                 }
@@ -37,13 +41,29 @@ struct RoomsScreen: View {
                     }
                     .accessibilityLabel("Add \(name)")
                 }
-                TextField("", text: $typed, prompt: Text("Type a room name…").foregroundColor(Theme.ink2))
-                    .font(.body)
-                    .focused($typing)
-                    .submitLabel(.done)
-                    .frame(minHeight: Theme.minTap)
-                    .onSubmit { addTyped() }
-                    .accessibilityLabel("Type a room name")
+                HStack(spacing: 8) {
+                    TextField("", text: $typed, prompt: Text("Type a room name…").foregroundColor(Theme.ink2))
+                        .font(.body)
+                        .focused($typing)
+                        .submitLabel(.done)
+                        .frame(minHeight: Theme.minTap)
+                        .onChange(of: typed) { _, _ in roomNote = nil }
+                        .onSubmit { addTyped() }
+                        .accessibilityLabel("Type a room name")
+                    if !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button("Add") { addTyped() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.regular)
+                            .frame(minWidth: Theme.minTap, minHeight: Theme.minTap)
+                            .accessibilityLabel("Add room")
+                    }
+                }
+                if let note = roomNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } header: {
                 Text("Add a room").foregroundStyle(Theme.ink2)
             }
@@ -73,7 +93,15 @@ struct RoomsScreen: View {
     }
 
     private func addTyped() {
-        if store.addRoom(typed) != nil {
+        guard let clean = RoomNames.clean(typed) else {
+            typing = false
+            return
+        }
+        let alreadyExists = store.rooms.contains { $0.caseInsensitiveCompare(clean) == .orderedSame }
+        if alreadyExists {
+            roomNote = "\(clean) is already in your rooms."
+        } else if store.addRoom(clean) != nil {
+            roomNote = nil
             typed = ""
             Haptics.tap()
         }

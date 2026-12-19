@@ -1,4 +1,4 @@
-import { Button, Icon } from '@roofline/ui';
+import { Button, Icon, Tag } from '@roofline/ui';
 import { frontDeskInbox } from '../../copy/front-desk-inbox.ts';
 import { formatPhone } from '../../lib/phone.ts';
 import { useSimulate } from '../demo/api.ts';
@@ -7,14 +7,20 @@ import styles from './PageHead.module.css';
 
 const copy = frontDeskInbox;
 
-/** The line under the page title: a live dot and the number the assistant answers. */
+/** The line under the page title: a live dot, the number the assistant answers, and webhook/voice readiness. */
 export function FrontDeskStatus() {
-  const phone = useCompany().data?.phone;
+  const company = useCompany();
+  const phone = company.data?.phone;
   const number = phone ? formatPhone(phone) : null;
   return (
     <span className={styles.status} data-testid="fd-status">
       <span className={styles.dot} aria-hidden="true" />
-      {number === null ? copy.answeringNoNumber : copy.answering(number)}
+      <span>{number === null ? copy.answeringNoNumber : copy.answering(number)}</span>
+      {company.isSuccess ? (
+        <Tag tone={number !== null ? 'ok' : 'warn'} icon={number !== null ? 'check' : 'alert'} data-voice-status={number !== null ? 'ready' : 'setup'}>
+          {number !== null ? copy.voiceWebhookReady : copy.voiceWebhookPending}
+        </Tag>
+      ) : null}
     </span>
   );
 }

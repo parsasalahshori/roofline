@@ -99,6 +99,10 @@ function RulerPanel({
     const size = { widthIn: Number(c.w), heightIn: Number(c.h) };
     return inRange(size.widthIn) && inRange(size.heightIn) ? { kind: k, ...size } : null;
   };
+  const customWidthError =
+    kind === 'custom' && custom.w.trim() !== '' && !inRange(Number(custom.w)) ? copy.rulerCustomRangeError(RULER_MIN_IN, RULER_MAX_IN) : undefined;
+  const customHeightError =
+    kind === 'custom' && custom.h.trim() !== '' && !inRange(Number(custom.h)) ? copy.rulerCustomRangeError(RULER_MIN_IN, RULER_MAX_IN) : undefined;
   const chosen = picked(kind, index, custom);
   const pick = (k: RulerKind, i: number, c: { w: string; h: string }, now = true) => {
     setKind(k);
@@ -137,6 +141,7 @@ function RulerPanel({
               label={copy.rulerCustomWidth}
               inputMode="numeric"
               value={custom.w}
+              error={customWidthError}
               onChange={(e) => pick('custom', 0, { ...custom, w: e.currentTarget.value }, false)}
               onBlur={() => pick('custom', 0, custom)}
               className={styles.rulerField}
@@ -145,6 +150,7 @@ function RulerPanel({
               label={copy.rulerCustomHeight}
               inputMode="numeric"
               value={custom.h}
+              error={customHeightError}
               onChange={(e) => pick('custom', 0, { ...custom, h: e.currentTarget.value }, false)}
               onBlur={() => pick('custom', 0, custom)}
               className={styles.rulerField}

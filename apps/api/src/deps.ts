@@ -301,10 +301,11 @@ export function buildDeps(config: Config, queue: StepQueue, jobs: JobQueue): App
   if (serviceMode(config, 'postmark') === 'real' && config.POSTMARK_TOKEN && config.MAIL_FROM) {
     mailer = new PostmarkMailer({ token: config.POSTMARK_TOKEN, from: config.MAIL_FROM });
   } else {
-    if (config.NODE_ENV === 'production') {
+    const fakeSent = config.FAKE_PROVIDERS === true && config.DEMO_MODE !== true;
+    if (config.NODE_ENV === 'production' && !fakeSent) {
       console.warn('POSTMARK_TOKEN is not set: email will be logged, not sent.');
     }
-    mailer = new ConsoleMailer(config.NODE_ENV !== 'production');
+    mailer = new ConsoleMailer(config.NODE_ENV !== 'production', fakeSent);
   }
 
   if (config.DEMO_MODE) {

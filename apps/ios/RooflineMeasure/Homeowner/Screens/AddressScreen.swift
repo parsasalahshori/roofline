@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
 /// 02 Address (ios-hw-02): the address field, a map with the pin, "Yes, this is my home". Suggestions come from MapKit as
 /// the homeowner types; the request is created (and the home looked up from above) when they confirm.
@@ -9,6 +10,7 @@ struct AddressScreen: View {
     @State private var search = AddressSearch()
     @State private var suggestions: [AddressPlace] = []
     @State private var locating = false
+    @State private var locationDenied = false
     @State private var locator = LocationAddress()
 
     private var typed: String { store.addressText.trimmingCharacters(in: .whitespaces) }
@@ -102,6 +104,7 @@ struct AddressScreen: View {
                     }
                     if store.addressPlace?.oneLine != text { store.addressPlace = nil }
                     store.addressError = nil
+                    locationDenied = false
                     if focused { search.update(query: text) }
                 }
                 .onSubmit { focused = false }
@@ -124,13 +127,24 @@ struct AddressScreen: View {
         .frame(minHeight: Theme.minTap)
     }
 
-    /// A problem with the address, in words, under the field; "Try again" when the phone was offline.
+    /// A problem with the address, in words, under the field; "Try again" when offline, or "Open Settings" when location is off.
     @ViewBuilder private func errorRows(_ error: String) -> some View {
-        Text(error)
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Theme.badText)
-            .accessibilityLabel("Problem: \(error)")
-        if error == LiveHomeownerAPI.offlineMessage {
+        Label {
+            Text(error)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Theme.badText)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.badText)
+        }
+        .accessibilityLabel("Problem: \(error)")
+        if locationDenied {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .buttonStyle(.borderless)
+            .frame(minHeight: Theme.minTap, alignment: .leading)
+        } else if error == LiveHomeownerAPI.offlineMessage || store.offline {
             Button("Try again") {
                 focused = false
                 Task {
@@ -240,13 +254,21 @@ struct AddressScreen: View {
 
     private func useLocation() async {
         locating = true
+        locationDenied = false
         defer { locating = false }
-        if let place = await locator.find() {
+        switch await locator.findResult() {
+        case .success(let place):
             store.addressText = place.oneLine
             store.addressPlace = place
+            store.addressError = nil
             suggestions = []
             focused = false
-        } else {
+        case .denied:
+            locationDenied = true
+            store.addressError = "Location access is off. Type your address or turn it on in Settings."
+        case .restricted:
+            store.addressError = "Location access is restricted on this device. Type your address instead."
+        case .unavailable:
             store.addressError = "We couldn't find where you are. Type your address instead."
         }
     }

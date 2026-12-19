@@ -210,6 +210,14 @@ describe('The exact report choice', () => {
     expect(screen.getByText(measure.choiceExactNote)).toBeInTheDocument();
     expect(screen.queryByText(connections.exactNotSet)).not.toBeInTheDocument();
   });
+
+  it('keeps its own note when EagleView is running in fake or demo mode', async () => {
+    renderChoice(service('eagleview', { label: 'EagleView', state: 'not_set', mode: 'fake' }));
+    expect(await screen.findByRole('button', { name: new RegExp(paidReports.exactChoice) })).toBeInTheDocument();
+    await waitFor(() => expect(api.count('GET /api/connections')).toBe(1));
+    expect(screen.getByText(measure.choiceExactNote)).toBeInTheDocument();
+    expect(screen.queryByText(connections.exactNotSet)).not.toBeInTheDocument();
+  });
 });
 
 describe('The forwarding test', () => {

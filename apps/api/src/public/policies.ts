@@ -1,41 +1,21 @@
 import { companyForPolicyPage } from '@roofline/db/system';
-import { Router, type Request, type Response, type NextFunction } from 'express';
+import { Router, type Response, type NextFunction } from 'express';
 import type { AppDeps } from '../app.ts';
 import { publicPageRateLimit } from '../rate-limit.ts';
-import { notFoundHtml, privacyPolicyHtml, termsHtml } from './policy-text.ts';
+import { hostnameOf, resolveHostSlug, SLUG_RE } from './host-slug.ts';
+import { notFoundHtml, POLICY_STYLE_HASH, privacyPolicyHtml, termsHtml } from './policy-text.ts';
 
-/** Slugs are lowercase letters, digits and hyphens. Anything else cannot be a company, so no lookup. */
-const SLUG = /^[a-z0-9-]+$/;
 /** `/policies/<slug>/<page>` on any host. */
 const PATH_FORM = /^\/policies\/([^/]+)\/(privacy|terms)$/;
 
-/** The lowercased hostname of a URL (no port), or null when the URL does not parse. */
-function hostnameOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The company slug when the request is for `<slug>.<POLICY_PAGES_DOMAIN>` (port stripped, case
- * folded, exactly one label before the domain). The app host (PUBLIC_BASE_URL / APP_ORIGIN
- * hostname) is never a company host. Null for every other host.
- */
-function hostSlug(
-  req: Request,
-  domain: string | undefined,
-  appHosts: ReadonlySet<string>,
-): string | null {
-  if (!domain) return null;
-  const host = (req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
-  if (appHosts.has(host)) return null;
-  const suffix = `.${domain}`;
-  if (!host.endsWith(suffix)) return null;
-  const prefix = host.slice(0, -suffix.length);
-  return prefix !== '' && !prefix.includes('.') ? prefix : null;
-}
+const POLICY_CSP = [
+  "default-src 'none'",
+  `style-src ${POLICY_STYLE_HASH}`,
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'none'",
+].join('; ');
 
 /**
  * The public policy pages (privacy and terms), served without a session. Company hosts answer
@@ -54,6 +34,7 @@ export function policyPages(deps: AppDeps): Router {
   function send(res: Response, status: number, html: string): void {
     res.status(status);
     res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Content-Security-Policy', POLICY_CSP);
     if (status === 200) res.set('Cache-Control', 'public, max-age=300');
     res.send(html);
   }
@@ -68,7 +49,7 @@ export function policyPages(deps: AppDeps): Router {
     slug: string,
     page: 'privacy' | 'terms',
   ): Promise<void> {
-    if (!SLUG.test(slug)) {
+    if (!SLUG_RE.test(slug)) {
       sendNotFound(res);
       return;
     }
@@ -85,7 +66,7 @@ export function policyPages(deps: AppDeps): Router {
   }
 
   /** Runs `serve` once the per-IP limit lets the request through; only a request that is a policy page counts. */
-  function limited(req: Request, res: Response, next: NextFunction, serve: () => void): void {
+  function limited(req: Parameters<typeof limit>[0], res: Response, next: NextFunction, serve: () => void): void {
     limit(req, res, (err?: unknown) => {
       if (err !== undefined) next(err);
       else serve();
@@ -97,11 +78,15 @@ export function policyPages(deps: AppDeps): Router {
       next();
       return;
     }
-    const companyHost = hostSlug(req, domain, appHosts);
-    if (companyHost !== null) {
+    const resolved = resolveHostSlug(req, domain, appHosts);
+    if (resolved.kind === 'invalid') {
+      sendNotFound(res);
+      return;
+    }
+    if (resolved.kind === 'slug') {
       if (req.path === '/privacy' || req.path === '/terms') {
         const page = req.path === '/privacy' ? 'privacy' : 'terms';
-        limited(req, res, next, () => void servePage(res, next, companyHost, page));
+        limited(req, res, next, () => void servePage(res, next, resolved.slug, page));
       } else if (req.path === '/') {
         res.redirect(302, '/privacy');
       } else {

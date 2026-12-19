@@ -148,11 +148,15 @@ export function ArMeasure({
   photo,
   uploadPhoto,
   onResult,
+  onFallback,
+  fallbackLabel,
   session: sessionDeps,
 }: {
   photo: WindowPhotoUpload | null;
   uploadPhoto: (file: File) => Promise<WindowPhotoUpload>;
   onResult: (r: ArResult) => void;
+  onFallback?: () => void;
+  fallbackLabel?: string;
   /** Overrides for the session (tests: WebGL and camera picture). */
   session?: Partial<Omit<ArDeps, 'xr' | 'overlay' | 'onChange'>>;
 }) {
@@ -260,7 +264,16 @@ export function ArMeasure({
               <li key={g}>{g}</li>
             ))}
           </ul>
-          {stage.error !== null ? <Banner tone="warning">{stage.error}</Banner> : null}
+          {stage.error !== null ? (
+            <div role="alert">
+              <Banner tone="warning">{stage.error}</Banner>
+              {onFallback && fallbackLabel ? (
+                <Button variant="ghost" onClick={onFallback}>
+                  {fallbackLabel}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           <Button className={styles.start} onClick={start}>
             {copy.arStart}
           </Button>

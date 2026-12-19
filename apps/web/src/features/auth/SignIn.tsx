@@ -1,4 +1,4 @@
-import { Button, Field, useToast } from '@roofline/ui';
+import { Banner, Button, Field, useToast } from '@roofline/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ApiError } from '../../api/client.ts';
@@ -15,7 +15,8 @@ import { safeNext } from './safeNext.ts';
 
 export function SignIn() {
   const [params] = useSearchParams();
-  const next = safeNext(params.get('next'));
+  const nextParam = params.get('next');
+  const next = safeNext(nextParam);
   const navigate = useNavigate();
   const signIn = useSignIn();
   const toast = useToast();
@@ -63,6 +64,7 @@ export function SignIn() {
 
   return (
     <AuthLayout title={auth.signInTitle}>
+      {nextParam !== null && !signIn.isError ? <Banner tone="info">{auth.signInToContinue}</Banner> : null}
       <form className={styles.form} onSubmit={submit} noValidate>
         <Field
           label={auth.email}

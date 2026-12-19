@@ -181,10 +181,13 @@ private struct Reticle: View {
 /// The 4x magnifier: the picture around the circle, enlarged, so a corner can be hit exactly.
 struct Magnifier: View {
     let image: UIImage?
-    var diameter: CGFloat = 134
+    var diameter: CGFloat = 138
+    var label: String? = nil
+    var accent: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let crossColor: Color = accent ? Theme.tape : .white
+        VStack(alignment: .center, spacing: 6) {
             ZStack {
                 Circle().fill(Color(white: 0.2))
                 if let image = image {
@@ -197,13 +200,20 @@ struct Magnifier: View {
                     p.move(to: CGPoint(x: diameter / 2, y: diameter / 2 - 24)); p.addLine(to: CGPoint(x: diameter / 2, y: diameter / 2 - 8))
                     p.move(to: CGPoint(x: diameter / 2, y: diameter / 2 + 8)); p.addLine(to: CGPoint(x: diameter / 2, y: diameter / 2 + 24))
                 }
-                .stroke(Color.white, lineWidth: 2)
-                Circle().fill(Color.white).frame(width: 5, height: 5)
-                Circle().strokeBorder(Color.white, lineWidth: 4)
+                .stroke(Color.black.opacity(0.65), lineWidth: 3.5)
+                Path { p in
+                    p.move(to: CGPoint(x: diameter / 2 - 24, y: diameter / 2)); p.addLine(to: CGPoint(x: diameter / 2 - 8, y: diameter / 2))
+                    p.move(to: CGPoint(x: diameter / 2 + 8, y: diameter / 2)); p.addLine(to: CGPoint(x: diameter / 2 + 24, y: diameter / 2))
+                    p.move(to: CGPoint(x: diameter / 2, y: diameter / 2 - 24)); p.addLine(to: CGPoint(x: diameter / 2, y: diameter / 2 - 8))
+                    p.move(to: CGPoint(x: diameter / 2, y: diameter / 2 + 8)); p.addLine(to: CGPoint(x: diameter / 2, y: diameter / 2 + 24))
+                }
+                .stroke(crossColor, lineWidth: 2)
+                Circle().fill(crossColor).frame(width: 5, height: 5)
+                Circle().strokeBorder(accent ? Theme.tape : Color.white, lineWidth: 4)
             }
             .frame(width: diameter, height: diameter)
-            .shadow(color: .black.opacity(0.4), radius: 6)
-            Text("4× magnifier").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.45), radius: 6)
+            Text(label ?? "4× magnifier").font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(.regularMaterial, in: Capsule())
         }

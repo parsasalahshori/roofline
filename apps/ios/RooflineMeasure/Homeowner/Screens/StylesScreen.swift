@@ -5,6 +5,7 @@ import SwiftUI
 /// The shape of the window suggests the likeliest style. A window left without a style takes that suggestion.
 struct StylesScreen: View {
     @Environment(HomeownerStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picked: String?
     @State private var color: String?
     @State private var working = false
@@ -62,11 +63,14 @@ struct StylesScreen: View {
                 }
                 .listStyle(.insetGrouped)
             } else {
-                Color.clear
+                ContentUnavailableView("No windows to style", systemImage: WCIcon.win.symbol, description: Text("Measure a window first to choose its style."))
             }
         }
-        .hiNav(title: "Window \(index + 1) of \(rows.count)", onBack: back) {
-            NavTextButton(title: "Skip") { advance(setting: nil) }
+        .hiNav(title: rows.isEmpty ? "Window styles" : "Window \(index + 1) of \(rows.count)", onBack: back) {
+            if !rows.isEmpty {
+                NavTextButton(title: "Skip") { advance(setting: nil) }
+                    .accessibilityHint("Skips choosing a style for this window")
+            }
         }
         .wcFooter {
             WCPrimaryButton(title: nextTitle, isLoading: working, isEnabled: picked != nil) { advance(setting: picked) }
@@ -110,32 +114,41 @@ struct StylesScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The colours as swatches in one row: the chosen one has an accent ring.
-    private var colorRow: some View {
-        HStack(alignment: .top, spacing: 6) {
-            ForEach(store.brand.windowColors) { c in
-                Button {
-                    color = c.key
-                    Haptics.tap()
-                } label: {
-                    VStack(spacing: 6) {
-                        Circle().fill(Color(hex: c.hex)).frame(width: 40, height: 40)
-                            .overlay(Circle().strokeBorder(Color.black.opacity(0.15), lineWidth: 1))
-                            .overlay { if color == c.key { Circle().strokeBorder(Theme.red, lineWidth: 2).padding(-4) } }
-                            .padding(4)
-                        Text(Self.display(c.label)).font(.caption.weight(color == c.key ? .semibold : .regular))
-                            .foregroundStyle(color == c.key ? Theme.ink : Theme.ink2)
-                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(c.label)
-                .accessibilityAddTraits(color == c.key ? .isSelected : [])
+    /// The colours as swatches in one row (or 3-column grid at accessibility text sizes): the chosen one has an accent ring.
+    @ViewBuilder private var colorRow: some View {
+        if typeSize.isAccessibilitySize {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+                ForEach(store.brand.windowColors) { c in colorSwatch(c) }
             }
+            .padding(.vertical, 4)
+        } else {
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(store.brand.windowColors) { c in colorSwatch(c) }
+            }
+            .padding(.vertical, 4)
         }
-        .padding(.vertical, 4)
+    }
+
+    private func colorSwatch(_ c: Brand.WindowColor) -> some View {
+        Button {
+            color = c.key
+            Haptics.tap()
+        } label: {
+            VStack(spacing: 6) {
+                Circle().fill(Color(hex: c.hex)).frame(width: 40, height: 40)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.15), lineWidth: 1))
+                    .overlay { if color == c.key { Circle().strokeBorder(Theme.red, lineWidth: 2).padding(-4) } }
+                    .padding(4)
+                Text(Self.display(c.label)).font(.caption.weight(color == c.key ? .semibold : .regular))
+                    .foregroundStyle(color == c.key ? Theme.ink : Theme.ink2)
+                    .multilineTextAlignment(.center).lineLimit(typeSize.isAccessibilitySize ? 3 : 2).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: Theme.minTap)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(c.label)
+        .accessibilityAddTraits(color == c.key ? .isSelected : [])
     }
 
     /// The two long names break across lines in the mockup ("Sand-stone", "Earth-tone").

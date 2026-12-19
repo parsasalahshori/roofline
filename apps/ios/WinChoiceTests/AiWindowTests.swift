@@ -10,14 +10,14 @@ import XCTest
 /// real photo's edges, OWLv2 and SAM 2's answers on real windows, the real latency.
 @MainActor
 final class AiWindowTests: XCTestCase {
-    private let session = HomeownerSession(requestId: "req-1", token: "tok-123", slug: "summit-ridge", address: "305 Ridgeway Dr", services: [.windows], createdAt: Date(), expiresAt: nil)
+    private let session = HomeownerSession(requestId: "req-1", token: "tok-123", slug: "winchoice", address: "305 Ridgeway Dr", services: [.windows], createdAt: Date(), expiresAt: nil)
     private let scene = SampleFrozen.scene()
     private lazy var made = SampleFrozen.capture(scene)
 
     private func live(base: String = "http://stub.test") -> LiveHomeownerAPI {
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [StubURLProtocol.self]
-        var api = LiveHomeownerAPI(baseURL: URL(string: base)!, slug: "summit-ridge")
+        var api = LiveHomeownerAPI(baseURL: URL(string: base)!, slug: "winchoice")
         api.urlSession = URLSession(configuration: c)
         return api
     }
@@ -45,7 +45,7 @@ final class AiWindowTests: XCTestCase {
         let got = try await live().detectWindows(session, jpeg: photo, timeout: 6)
         let seen = try XCTUnwrap(StubURLProtocol.seen.last)
         XCTAssertEqual(seen.method, "POST")
-        XCTAssertEqual(seen.path, "/api/public/homeowner/summit-ridge/requests/req-1/detect-windows")
+        XCTAssertEqual(seen.path, "/api/public/homeowner/winchoice/requests/req-1/detect-windows")
         XCTAssertEqual(seen.headers["Authorization"], "Bearer tok-123")
         XCTAssertEqual(seen.headers["Content-Type"], "image/jpeg")
         XCTAssertEqual(seen.body, photo, "the bytes as they are")
@@ -78,7 +78,7 @@ final class AiWindowTests: XCTestCase {
     func testTheDebugDumpGoesToItsPathAndABuildWithNoServerAsksNothing() async throws {
         try await live().uploadDebugCapture(session, captureId: "3f1c2b7e-5d0a-4c1e-9a77-0b6d0f4e1a21", file: "depth.f32", data: Data([9, 9]))
         let seen = try XCTUnwrap(StubURLProtocol.seen.last)
-        XCTAssertEqual(seen.path, "/api/public/homeowner/summit-ridge/requests/req-1/debug-captures/3f1c2b7e-5d0a-4c1e-9a77-0b6d0f4e1a21/depth.f32")
+        XCTAssertEqual(seen.path, "/api/public/homeowner/winchoice/requests/req-1/debug-captures/3f1c2b7e-5d0a-4c1e-9a77-0b6d0f4e1a21/depth.f32")
         XCTAssertEqual(seen.body, Data([9, 9]))
         // The placeholder address of a build with no server: no request at all
         StubURLProtocol.seen = []

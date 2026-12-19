@@ -16,17 +16,76 @@ import type { FootprintFeature, FootprintSource } from './footprints.ts';
 export const US_LOCATION = 'UnitedStates';
 /** The index is read again after this long, so a long-running worker sees newly published tiles. */
 export const INDEX_TTL_MS = 24 * 60 * 60 * 1000;
-const INDEX_TIMEOUT_MS = 60_000;
+export const INDEX_TIMEOUT_MS = 15_000;
+export const TILE_TIMEOUT_MS = 30_000;
 
 type TileIndex = Map<string, string[]>;
 
+const AZURE_STORAGE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:blob|web)\.core\.windows\.net$/;
+const LOCAL_TEST_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1']);
+
+function isPrivateOrLocalHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (LOCAL_TEST_HOSTS.has(h) || h === '::1' || h === '[::1]' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!ipv4) return false;
+  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+  if (a === 10 || a === 127 || a === 0) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
+  return false;
+}
+
+/**
+ * SSRF guard for URLs discovered inside `dataset-links.csv`:
+ * - Requires `https:` (or `http://localhost` / `http://127.0.0.1` ONLY when `configuredBaseUrl` shares that local test host).
+ * - Rejects embedded URL credentials (`user:pass@`).
+ * - Hostname must match `new URL(configuredBaseUrl).hostname` or an Azure Blob/Web storage host (`*.blob.core.windows.net` / `*.web.core.windows.net`).
+ */
+export function isAllowedFootprintUrl(rawUrl: string, configuredBaseUrl: string): boolean {
+  let url: URL;
+  let base: URL;
+  try {
+    url = new URL(rawUrl);
+    base = new URL(configuredBaseUrl);
+  } catch {
+    return false;
+  }
+  if (url.username !== '' || url.password !== '') return false;
+  const host = url.hostname.toLowerCase();
+  const baseHost = base.hostname.toLowerCase();
+
+  if (url.protocol === 'http:') {
+    return LOCAL_TEST_HOSTS.has(host) && host === baseHost;
+  }
+  if (url.protocol !== 'https:') return false;
+
+  if (host === baseHost) return true;
+  return AZURE_STORAGE_HOST.test(host);
+}
+
 /** The US rows of the index text, grouped by quadkey (in file order). */
-export function parseDatasetLinks(text: string): TileIndex {
+export function parseDatasetLinks(text: string, configuredBaseUrl?: string): TileIndex {
   const index: TileIndex = new Map();
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith(`${US_LOCATION},`)) continue;
-    const [, quadkey, url] = line.split(',');
-    if (!quadkey || !url || !/^https?:\/\//.test(url)) continue;
+    const [, quadkey, rawUrl] = line.split(',');
+    const url = rawUrl?.trim();
+    if (!quadkey || !url) continue;
+    if (configuredBaseUrl !== undefined) {
+      if (!isAllowedFootprintUrl(url, configuredBaseUrl)) continue;
+    } else {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        continue;
+      }
+      if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '' || isPrivateOrLocalHost(parsed.hostname)) {
+        continue;
+      }
+    }
     const urls = index.get(quadkey) ?? [];
     urls.push(url);
     index.set(quadkey, urls);
@@ -72,12 +131,22 @@ export class MicrosoftFootprints implements FootprintSource {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
+  private readonly indexTimeoutMs: number;
+  private readonly tileTimeoutMs: number;
   private index: { at: number; value: Promise<TileIndex> } | null = null;
 
-  constructor(o: { baseUrl: string; fetch?: typeof fetch; now?: () => number }) {
+  constructor(o: {
+    baseUrl: string;
+    fetch?: typeof fetch;
+    now?: () => number;
+    indexTimeoutMs?: number;
+    tileTimeoutMs?: number;
+  }) {
     this.baseUrl = o.baseUrl.endsWith('/') ? o.baseUrl : `${o.baseUrl}/`;
     this.fetchImpl = o.fetch ?? ((...a) => fetch(...a));
     this.now = o.now ?? (() => Date.now());
+    this.indexTimeoutMs = o.indexTimeoutMs ?? INDEX_TIMEOUT_MS;
+    this.tileTimeoutMs = o.tileTimeoutMs ?? TILE_TIMEOUT_MS;
   }
 
   get indexUrl(): string {
@@ -89,9 +158,12 @@ export class MicrosoftFootprints implements FootprintSource {
     const now = this.now();
     if (this.index !== null && now - this.index.at < INDEX_TTL_MS) return this.index.value;
     const value = (async () => {
-      const res = await this.fetchImpl(this.indexUrl, { signal: AbortSignal.timeout(INDEX_TIMEOUT_MS) });
+      const res = await this.fetchImpl(this.indexUrl, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.indexTimeoutMs),
+      });
       if (!res.ok) throw new Error(`The footprint index download failed with status ${res.status}.`);
-      return parseDatasetLinks(await res.text());
+      return parseDatasetLinks(await res.text(), this.baseUrl);
     })();
     const entry = { at: now, value };
     this.index = entry;
@@ -108,7 +180,13 @@ export class MicrosoftFootprints implements FootprintSource {
   async *features(quadkey: string): AsyncGenerator<FootprintFeature> {
     const urls = await this.tileUrls(quadkey);
     for (const [fileNo, url] of urls.entries()) {
-      const res = await this.fetchImpl(url);
+      if (!isAllowedFootprintUrl(url, this.baseUrl)) {
+        throw new Error('The footprint file location is not allowed.');
+      }
+      const res = await this.fetchImpl(url, {
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.tileTimeoutMs),
+      });
       if (!res.ok) throw new Error(`The footprint download failed with status ${res.status}.`);
       if (!res.body) throw new Error('The footprint download came back empty.');
       const body = Readable.fromWeb(res.body as never);

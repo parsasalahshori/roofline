@@ -43,6 +43,9 @@
 	<string>WinChoice connects to the test server on your Wi-Fi.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>WinChoice adds your free visit to your calendar when you ask it to.</string>
+	<!-- ATS keeps global HTTPS enforcement enabled (NSAllowsArbitraryLoads is false/absent).
+	     NSAllowsLocalNetworking is scoped solely to local Wi-Fi / loopback test servers for Debug and TestFlight builds
+	     (matching NSLocalNetworkUsageDescription), while App Store Release builds enforce HTTPS-only URLs via Brand/AppEnvironment. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

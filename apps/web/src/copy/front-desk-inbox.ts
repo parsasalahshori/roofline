@@ -31,6 +31,8 @@ export const frontDeskInbox = {
   /** The page head: who is answering, and the demo's button. */
   answering: (number: string) => `Answering ${number}`,
   answeringNoNumber: 'Answering',
+  voiceWebhookReady: 'Voice active',
+  voiceWebhookPending: 'Setup needed',
   simulateCall: 'Simulate a call',
   /** Today's numbers. */
   kpisLabel: "Today's numbers",

@@ -52,6 +52,22 @@ export const liftMeasure = {
   measuredBy: 'Measured by Estimator',
   measuredIn: (s: number) => `in ${s.toFixed(1)} seconds`,
   remeasure: 'Re-measure',
+  sourceLabel: 'Measurement source',
+  sourceChips: {
+    exact: 'Exact report',
+    lidar: '3D + LiDAR',
+    solar3d: '3D Aerial',
+    solar: 'Solar pitch',
+    footprint: 'Footprint',
+    draw: 'Manual draw',
+  },
+  confidenceTag: {
+    verified: 'Verified',
+    checkEdges: 'Check edges',
+    needsReview: 'Needs review',
+  },
+  verifyEdgesAction: 'Verify edges',
+  edgesVerifySummary: 'Some edges are shaded or hidden by trees. Dashed lines show best estimate.',
   outlineOnly: 'Facets are not split for this roof yet. The numbers come from its outline.',
   /** A roof measured in 3D that missed a quality target. */
   needsReview: 'Needs review: check this roof against the photo before you price it.',

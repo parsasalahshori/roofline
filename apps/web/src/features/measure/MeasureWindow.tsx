@@ -187,7 +187,12 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
   const [customerAsked, setCustomerAsked] = useState(false);
   const needsCustomer = handoff.jobId === undefined && handoff.customer === undefined && (!m.hasCustomer || customerAsked);
 
-  const [ring, setRing] = useState<Ring>(m.outline?.[0] ?? []);
+  const [ringState, setRingState] = useState<{ ring: Ring; undo: Ring[]; redo: Ring[] }>(() => ({
+    ring: m.outline?.[0] ?? [],
+    undo: [],
+    redo: [],
+  }));
+  const { ring, undo: ringUndo, redo: ringRedo } = ringState;
   const [problem, setProblem] = useState<OutlineProblem | null>(null);
   const [drawMode, setDrawMode] = useState<boolean>(m.drawMode || !m.outline?.[0]?.length);
   const [pitch, setPitch] = useState(m.estimate.pitchX12);
@@ -266,7 +271,14 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
       setProblem(result.problem);
       return;
     }
-    setRing(result.ring);
+    setRingState((prev) => {
+      const changed = prev.ring.length >= 3 && JSON.stringify(prev.ring) !== JSON.stringify(result.ring);
+      return {
+        ring: result.ring,
+        undo: changed ? [...prev.undo.slice(-29), prev.ring] : prev.undo,
+        redo: changed ? [] : prev.redo,
+      };
+    });
     setProblem(result.problem);
     clearTimeout(saveTimer.current);
     if (result.problem !== null) {
@@ -580,6 +592,53 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
     setProblem(null);
   };
 
+  const applyRingSnapshot = (next: Ring, undo: Ring[], redo: Ring[]) => {
+    setRingState({ ring: next, undo, redo });
+    setProblem(null);
+    setDrawMode(false);
+    editorRef.current?.setDrawMode(false);
+    editorRef.current?.setRing(next);
+    clearTimeout(saveTimer.current);
+    pending.current.outline = [next];
+    delete pending.current.excludedFacets;
+    setChoosingExcluded(null);
+    saveTimer.current = setTimeout(() => {
+      void flushPending().catch(() => {});
+    }, SAVE_DEBOUNCE_MS);
+  };
+
+  const undoOutline = () => {
+    const prev = ringUndo.at(-1);
+    if (prev === undefined || locked) return;
+    applyRingSnapshot(prev, ringUndo.slice(0, -1), [...ringRedo.slice(-29), ring]);
+  };
+
+  const redoOutline = () => {
+    const next = ringRedo.at(-1);
+    if (next === undefined || locked) return;
+    applyRingSnapshot(next, [...ringUndo.slice(-29), ring], ringRedo.slice(0, -1));
+  };
+
+  const undoOutlineRef = useRef(undoOutline);
+  const redoOutlineRef = useRef(redoOutline);
+  useEffect(() => {
+    undoOutlineRef.current = undoOutline;
+    redoOutlineRef.current = redoOutline;
+  });
+  useEffect(() => {
+    if (!editing || locked) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (target instanceof Element && target.closest('input, textarea, select')) return;
+      event.preventDefault();
+      if (event.shiftKey) redoOutlineRef.current();
+      else undoOutlineRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, locked]);
+
   const roof: RoofSession = {
     containerRef,
     map: mapInstance,
@@ -599,6 +658,10 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
       setProblem(null);
     },
     redraw,
+    undoOutline,
+    redoOutline,
+    canUndoOutline: ringUndo.length > 0,
+    canRedoOutline: ringRedo.length > 0,
   };
 
   const panelsNode = (
@@ -709,9 +772,21 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
       </section>
 
       {!mapFailed && !locked && !drawMode ? (
-        <Button variant="default" className={styles.wide} onClick={redraw}>
-          {measure.redraw}
-        </Button>
+        <div className={styles.outlineActions}>
+          {ringUndo.length > 0 || ringRedo.length > 0 ? (
+            <div className={styles.undoRow}>
+              <Button variant="ghost" size="sm" disabled={ringUndo.length === 0} onClick={undoOutline}>
+                {measure.undoOutline}
+              </Button>
+              <Button variant="ghost" size="sm" disabled={ringRedo.length === 0} onClick={redoOutline}>
+                {measure.redoOutline}
+              </Button>
+            </div>
+          ) : null}
+          <Button variant="default" className={styles.wide} onClick={redraw}>
+            {measure.redraw}
+          </Button>
+        </div>
       ) : null}
     </>
   );
@@ -730,6 +805,7 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
           <Button variant="default" className={styles.wide} href={`/approvals/${exact.data.taskId}`}>
             {measure.waitingForOk}
           </Button>
+          <p className={styles.hint}>{measure.waitingForOkHint}</p>
         </div>
       ) : (
         <Button
@@ -738,7 +814,7 @@ function Loaded({ m, preview, onProposalReady }: { m: MeasurementView; preview: 
           disabled={exact.isPending || making || requestList.isPending || (!hasProposal && needsCustomer && !customerReady(customer))}
           onClick={() => void orderReport()}
         >
-          {paidReports.exactRequest}
+          {exact.isPending ? measure.exactOrdering : paidReports.exactRequest}
         </Button>
       )}
       {exact.isError ? <Banner tone="danger">{measure.exactFailed}</Banner> : null}

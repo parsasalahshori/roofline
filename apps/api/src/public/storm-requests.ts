@@ -4,7 +4,7 @@ import { STORM_PAGE_CODE_RE } from '@roofline/db';
 import { stormPageForCode } from '@roofline/db/system';
 import type { AppDeps } from '../app.ts';
 import type { Config } from '../config.ts';
-import { publicRateLimit } from '../rate-limit.ts';
+import { BoundedMemoryStore, publicRateLimit } from '../rate-limit.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { stormFormErrorKey, submitStormRequest } from '../storm/landing.ts';
 import { STORM_REQUEST_LIMITS } from '../storm/landing-copy.ts';
@@ -73,6 +73,7 @@ function perIpLimit(): RequestHandler {
   return rateLimit({
     windowMs: HOUR_MS,
     limit: STORM_REQUEST_LIMITS.perIpPerHour,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `ip:${ipKeyGenerator(req.ip ?? 'unknown')}`,

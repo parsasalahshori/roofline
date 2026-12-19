@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { displayUsPhone } from '@roofline/shared';
 import { STORM_CONSENT_TEXT, STORM_FORM_FIELDS } from '../storm/landing-copy.ts';
 import { escapeHtml, notFoundHtml } from './policy-text.ts';
@@ -42,6 +43,8 @@ const STYLE = [
   // Visually hidden from people; a robot that fills every field still sends it.
   '.hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }',
 ].join('\n');
+
+export const STORM_STYLE_HASH = `'sha256-${createHash('sha256').update(STYLE, 'utf8').digest('base64')}'`;
 
 function documentHtml(title: string, body: string): string {
   return [

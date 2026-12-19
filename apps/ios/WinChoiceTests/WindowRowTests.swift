@@ -132,6 +132,19 @@ final class WindowRowTests: XCTestCase {
         XCTAssertEqual(StyleLabel.split("Casement (cranks open)").detail, "cranks open")
         XCTAssertEqual(StyleLabel.split("Arch top").detail, nil)
     }
+
+    func testWindowRowConfidenceTierAndMethodShortName() {
+        let exact = row(scale: arScale, uncertainty: 0.25, needsCheck: false)
+        XCTAssertEqual(exact.methodShortName, "Depth sensor")
+        XCTAssertEqual(exact.confidenceTier, .high)
+
+        let flagged = row(scale: cardScale, uncertainty: 0.5, needsCheck: true)
+        XCTAssertEqual(flagged.methodShortName, "Card photo")
+        XCTAssertEqual(flagged.confidenceTier, .low)
+
+        let implausible = WindowRow(id: "tiny", number: 2, room: "Bath", name: nil, style: nil, widthIn: 4.0, heightIn: 24.0, uncertaintyIn: 0.2, needsCheck: false, reasons: [], scale: arScale, send: .sent)
+        XCTAssertEqual(implausible.confidenceTier, .implausible)
+    }
 }
 
 /// An outbox transport that is never called (the rows tests only read the outbox's items).

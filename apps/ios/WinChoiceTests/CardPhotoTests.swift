@@ -103,4 +103,19 @@ final class CardPhotoTests: XCTestCase {
         XCTAssertEqual(sent.input.room, "Bedroom 1")
         XCTAssertEqual(h.store.windowRows.first?.methodLine.isEmpty, false)
     }
+
+    func testCardCalibrationAndPhotoQualityChecksProduceActionableHints() throws {
+        let cal = WindowMeasurementQuality.assessCardCalibration(cardCorners: card, imageWidthPx: 3024, imageHeightPx: 4032)
+        XCTAssertTrue(cal.isPlausible)
+
+        let size = try XCTUnwrap(CardSizing.size(cardCorners: card, windowCorners: window, imageWidthPx: 3024, imageHeightPx: 4032, focal35mm: 26))
+        let full = WindowMeasurementQuality.assessCardPhoto(cardCorners: card, windowCorners: window, imageWidthPx: 3024, imageHeightPx: 4032, cardSize: size)
+        XCTAssertTrue(full.isPlausible)
+
+        // Tiny card triggers move-closer hint and implausible tier
+        let tinyCard = [Vec2(1500, 2000), Vec2(1522, 2000), Vec2(1522, 2014), Vec2(1500, 2014)]
+        let tinyCal = WindowMeasurementQuality.assessCardCalibration(cardCorners: tinyCard, imageWidthPx: 3024, imageHeightPx: 4032)
+        XCTAssertEqual(tinyCal.tier, .implausible)
+        XCTAssertTrue(tinyCal.primaryHint?.localizedCaseInsensitiveContains("closer") == true)
+    }
 }

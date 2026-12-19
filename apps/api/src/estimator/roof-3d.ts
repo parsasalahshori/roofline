@@ -41,6 +41,7 @@ import { lidarForRoof, lidarNowReady, lidarUsedButOff, lidarWasPending, startLid
 import { encodeRgbPng } from './png.ts';
 import { countRoof3d } from './roof-3d-events.ts';
 import { tierReasons, withGoogleCheck } from './roof-3d-compare.ts';
+import { runRoofOnLayersInWorker } from './roof-3d-worker-pool.ts';
 import { SOLAR_BUILDING_SNAP_M } from './solar.ts';
 
 /*
@@ -391,6 +392,19 @@ export function roofOnLayersResult(layers: RoofLayers, point: LngLat, o: RoofOnL
   }
 }
 
+/** Offloads reconstruction onto a worker thread with a hard deadline unless non-cloneable debug hooks are passed. */
+async function roofOnLayersAsync(
+  layers: RoofLayers,
+  point: LngLat,
+  o: RoofOnLayersOptions = {},
+  timeoutMs: number = LAYERS_BUDGET_MS,
+): Promise<{ roof: Roof3d } | { miss: RoofOnLayersMiss }> {
+  if (o.debug !== undefined || o.lineFeatures !== undefined || o.trace !== undefined) {
+    return roofOnLayersResult(layers, point, o);
+  }
+  return runRoofOnLayersInWorker(layers, point, o, timeoutMs);
+}
+
 function roofOnLayersOrThrow(layers: RoofLayers, point: LngLat, o: RoofOnLayersOptions): { roof: Roof3d } | { miss: RoofOnLayersMiss } {
   const zone = utmZoneOfEpsg(layers.epsg);
   if (zone === null || !Number.isFinite(layers.originX) || !Number.isFinite(layers.originY)) return { miss: 'bad-crs' };
@@ -738,6 +752,7 @@ const SQ_FT_PER_M2 = 10.7639104167;
 
 /** One reconstruction attempt on the layers for `point`; a clipped roof on any layers buys wider layers once. */
 async function attempt(deps: AppDeps, point: LngLat, building: SolarBuilding | null, buildingKnown: boolean): Promise<Roof3dSnapshot> {
+  const deadlineAt = Date.now() + LAYERS_BUDGET_MS;
   const at: LngLat = [point[0], point[1]];
   const stamp = (s: Roof3dSnapshot) => roof3dSnapshotStamp(s);
   // Leaf-off USGS lidar (USGS_LIDAR_MODE; null when off): its Measure budget runs while Google's layers come.
@@ -754,7 +769,7 @@ async function attempt(deps: AppDeps, point: LngLat, building: SolarBuilding | n
   // USGS_LIDAR_MODE=on: the crop goes to the fusion step (roof the lidar sees under crowns, provenance 'lidar').
   const withLidar = lidar?.fusion != null ? { lidarFusion: lidar.fusion } : {};
   const noted = <T extends Roof3dSnapshot>(s: T): T => (lidar === null ? s : { ...s, lidar: lidar.note });
-  let found = roofOnLayersResult(layers, point, { steep, building, ...withLidar });
+  let found = await roofOnLayersAsync(layers, point, { steep, building, ...withLidar }, Math.max(1, deadlineAt - Date.now()));
   if ('miss' in found && found.miss === 'clipped') {
     // The roof runs past these layers' edge: layers bought for a neighbour, or a roof bigger than Google's box. Buy
     // fresh layers once, centred as a new request would be and wider, instead of keeping a "no roof" for 30 days.
@@ -765,7 +780,7 @@ async function attempt(deps: AppDeps, point: LngLat, building: SolarBuilding | n
     if (again !== null) {
       layers = again;
       reused = false;
-      found = roofOnLayersResult(layers, point, { steep, building, ...withLidar });
+      found = await roofOnLayersAsync(layers, point, { steep, building, ...withLidar }, Math.max(1, deadlineAt - Date.now()));
     }
   }
   if ('miss' in found) {
@@ -862,7 +877,13 @@ export async function roof3dOnBoughtLayers(deps: AppDeps, point: LngLat): Promis
   // clipped roof), so the point only needs the old 6 m of room.
   const layers = cachedLayers(deps, { sw: point, ne: point, marginM: MARGIN_M });
   if (layers === null) return null;
-  const roof = roofOnLayers(layers, point);
+  let found: { roof: Roof3d } | { miss: RoofOnLayersMiss };
+  try {
+    found = await roofOnLayersAsync(layers, point, {}, LAYERS_BUDGET_MS);
+  } catch {
+    return null;
+  }
+  const roof = 'roof' in found ? found.roof : null;
   if (roof === null || unusable(roof)) return null;
   return roof3dSnapshotStamp({ fetchedAt: deps.clock.now().toISOString(), at: [point[0], point[1]], roof, photo: await photoOrNull(deps, layers, roof) });
 }

@@ -19,7 +19,7 @@ struct WelcomeScreen: View {
                     WelcomeFeature(symbol: "paintpalette", title: "Try new windows on your own photo",
                                    line: "Pick the type, grid, color and glass, and see it in your home.")
                     WelcomeFeature(symbol: "phone", title: "A free estimate",
-                                   line: "Send your windows and a WinChoice person calls you with your estimate.")
+                                   line: "Send your windows and a \(store.brand.name) person calls you with your estimate.")
                 }
                 WCScrollFooter()
             }

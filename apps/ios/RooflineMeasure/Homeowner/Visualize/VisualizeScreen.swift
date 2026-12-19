@@ -53,6 +53,8 @@ struct VisualizeScreen: View {
             if let after = model.after {
                 ShareLink(item: shareItem, preview: SharePreview("My new window", image: Image(uiImage: after))) {
                     Image(systemName: WCIcon.upload.symbol)
+                        .frame(minWidth: Theme.minTap, minHeight: Theme.minTap)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Share this picture")
             }
@@ -134,6 +136,10 @@ struct VisualizeScreen: View {
             }
             if model.phase == .loading || (model.after == nil && model.before != nil) {
                 ProgressView().controlSize(.large).padding(18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else if model.phase == .ready && model.before == nil {
+                Label("Couldn't load this window's picture.", systemImage: WCIcon.alert.symbol)
+                    .font(.subheadline).foregroundStyle(Theme.ink2)
+                    .padding(16)
             }
             if model.drawnWall {
                 VStack {
@@ -351,6 +357,7 @@ struct VisualizerShareImage: Transferable {
 /// Every kind of window in one list, grouped, each with how it is quoted.
 private struct TypeGallerySheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let selected: VisualWindowType
     let quote: (VisualWindowType) -> String
     let choose: (VisualWindowType) -> Void
@@ -370,7 +377,10 @@ private struct TypeGallerySheet: View {
                     ForEach(groups, id: \.title) { group in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(group.title).font(.headline).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], alignment: .leading, spacing: 14) {
+                            let columns = typeSize.isAccessibilitySize
+                                ? [GridItem(.flexible(), spacing: 12, alignment: .top)]
+                                : [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)]
+                            LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                                 ForEach(group.types) { type in
                                     TypeCard(type: type, selected: selected == type, note: quote(type), fill: true) { choose(type) }
                                 }

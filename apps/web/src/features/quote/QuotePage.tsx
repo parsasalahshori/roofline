@@ -6,6 +6,7 @@ import { publicCopy } from '../../copy/public.ts';
 import { quote, quoteMoney } from '../../copy/quote.ts';
 import { detectDevice, type Device } from '../../lib/device.ts';
 import { formatPhone } from '../../lib/phone.ts';
+import { safeHref } from '../../lib/safeUrl.ts';
 import { ScanOverlay } from '../measure/lift/ScanOverlay.tsx';
 import { readScanMs, stageAt, type ScanStage } from '../measure/lift/scan.ts';
 import { ArrowIcon, CheckIcon, HomeIcon } from '../public/icons.tsx';
@@ -426,6 +427,11 @@ function Results({
             )}
           </p>
         </div>
+        <div className={styles.dock}>
+          <Button variant="ghost" className={styles.quiet} onClick={onStartOver}>
+            {quote.startOver}
+          </Button>
+        </div>
       </section>
     );
   }
@@ -542,14 +548,15 @@ function MeasureWindows({
   /** On the thanks screen: a heading says this is the next step. */
   next?: boolean;
 }) {
+  const appHref = safeHref(app?.url);
   if (app === null) return null;
   const link = measureLink(slug, quoteId);
   return (
     <div className={styles.appOffer} data-app-offer={device}>
       {next ? <h2 className={styles.nextTitle}>{quote.nextMeasureTitle}</h2> : null}
-      {device === 'iphone' ? (
+      {device === 'iphone' && appHref !== undefined ? (
         <>
-          <Button href={app.url} size="lg" className={`${styles.primary} ${styles.wrap}`} target="_blank" rel="noopener noreferrer">
+          <Button href={appHref} size="lg" className={`${styles.primary} ${styles.wrap}`} target="_blank" rel="noopener noreferrer">
             {quote.appDownload(app.name)}
           </Button>
           <p className={styles.fine}>{quote.appLine}</p>
@@ -765,11 +772,11 @@ function LeadForm({
           <Checkbox checked={form.consent} onChange={(on) => set('consent', on)} label={quote.consentLabel} description={config.consent.text} error={fieldError('consent')} />
           <Checkbox checked={form.textConsent} onChange={(on) => set('textConsent', on)} label={quote.textConsentLabel} description={config.consent.textingText} />
           <p className={styles.policyLinks}>
-            <a href={config.consent.privacyUrl} target="_blank" rel="noopener noreferrer">
+            <a href={safeHref(config.consent.privacyUrl)} target="_blank" rel="noopener noreferrer">
               {quote.privacyLink}
             </a>
             <span aria-hidden="true">{' · '}</span>
-            <a href={config.consent.termsUrl} target="_blank" rel="noopener noreferrer">
+            <a href={safeHref(config.consent.termsUrl)} target="_blank" rel="noopener noreferrer">
               {quote.termsLink}
             </a>
           </p>

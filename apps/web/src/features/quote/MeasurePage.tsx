@@ -5,6 +5,7 @@ import { PublicHeader } from '../public/PublicHeader.tsx';
 import { usePublicBrand } from '../public/usePublicBrand.ts';
 import { homeownerMeasure as copy } from '../../copy/homeownerMeasure.ts';
 import { detectDevice, type Device } from '../../lib/device.ts';
+import { safeHref } from '../../lib/safeUrl.ts';
 import { quoteApi, QuoteApiError } from './api.ts';
 import { MeasureFlow } from './measure/MeasureFlow.tsx';
 import { QrCode } from './QrCode.tsx';
@@ -63,6 +64,7 @@ export function MeasurePage({ slug }: { slug: string }) {
   }
   const c = config.data;
   const app = c.homeownerApp;
+  const appHref = safeHref(app?.url);
   const backHref = `/q/${slug}`;
 
   return (
@@ -73,9 +75,11 @@ export function MeasurePage({ slug }: { slug: string }) {
           <section className={q.card} data-gate="iphone">
             <h1 className={q.title}>{copy.iphoneTitle}</h1>
             <p className={q.text}>{copy.iphoneBody(app.name)}</p>
-            <Button href={app.url} size="lg" className={q.primary} target="_blank" rel="noopener noreferrer">
-              {copy.iphoneButton(app.name)}
-            </Button>
+            {appHref !== undefined ? (
+              <Button href={appHref} size="lg" className={q.primary} target="_blank" rel="noopener noreferrer">
+                {copy.iphoneButton(app.name)}
+              </Button>
+            ) : null}
             <Button variant="ghost" className={q.secondary} onClick={() => setAnyway(true)}>
               {copy.iphoneAnyway}
             </Button>

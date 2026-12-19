@@ -13,6 +13,15 @@ import { loadFootprintTile, type TileLoadResult } from './footprints-load.ts';
 /** Whether every tile is ready, the wait ran out first, or a load failed (or footprints are not set up). */
 export type TilesOutcome = 'ready' | 'timeout' | 'failed';
 
+/** Hard cap on how long an HTTP request blocks waiting for footprint tiles before handing off to the background worker. */
+export const MAX_REQUEST_FOOTPRINT_WAIT_MS = 25_000;
+
+export function footprintWaitBudget(config: { FOOTPRINT_WAIT_MS: number }): number {
+  const raw = config.FOOTPRINT_WAIT_MS;
+  if (!Number.isFinite(raw) || raw < 0) return 0;
+  return Math.min(raw, MAX_REQUEST_FOOTPRINT_WAIT_MS);
+}
+
 /** Loads this process has started, by tile, so a second request waits on the same load. */
 const running = new WeakMap<AppDeps, Map<string, Promise<TileLoadResult>>>();
 

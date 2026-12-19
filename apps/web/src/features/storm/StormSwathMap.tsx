@@ -40,7 +40,8 @@ function boundsOf(swath: SwathCollection): Box | null {
 }
 
 function readMapEnv() {
-  return { maptilerKey: import.meta.env.VITE_MAPTILER_KEY, tiles: import.meta.env.VITE_MAP_TILES };
+  const tiles = import.meta.env.VITE_MAP_TILES;
+  return { maptilerKey: import.meta.env.VITE_MAPTILER_KEY, tiles: tiles === undefined ? 'osm' : tiles };
 }
 
 /**

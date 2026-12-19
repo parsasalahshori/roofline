@@ -14,6 +14,32 @@ struct BookScreen: View {
     private var hasTimes: Bool { !days.isEmpty }
 
     var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                slotsList
+                    .wcFooter { footerButtons }
+            } else {
+                // Keep the List clipped strictly above the opaque two-button footer so off-screen slots
+                // are not sampled behind the footer bar by accessibility contrast checks.
+                VStack(spacing: 0) {
+                    slotsList
+                    VStack(spacing: 12) { footerButtons }
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 12)
+                        .padding(.bottom, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(Theme.surface)
+                        .overlay(alignment: .top) { Divider() }
+                }
+            }
+        }
+        .hiNav(title: "Confirmation visit")
+        .task {
+            if store.slots == nil { await store.loadSlots() }
+        }
+    }
+
+    private var slotsList: some View {
         List {
             Section {
                 point("ruler", bold: "A rep re-measures every window", rest: " by hand, about 30 minutes.")
@@ -53,10 +79,23 @@ struct BookScreen: View {
             }
             if let e = store.bookError {
                 Section {
-                    Label {
-                        Text(e).font(.subheadline).foregroundStyle(Theme.ink)
-                    } icon: {
-                        Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warn)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label {
+                            Text(e).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warn)
+                        }
+                        if !hasTimes {
+                            Button {
+                                Task { await store.loadSlots() }
+                            } label: {
+                                Label("Try again", systemImage: WCIcon.refresh.symbol)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.regular)
+                            .tint(Theme.ink)
+                            .frame(minHeight: Theme.minTap, alignment: .leading)
+                        }
                     }
                 }
             }
@@ -67,17 +106,14 @@ struct BookScreen: View {
             }
         }
         .listStyle(.insetGrouped)
-        .wcFooter {
-            if hasTimes, let slot = store.pickedSlot, let start = VisitTimes.parse(slot.start) {
-                WCPrimaryButton(title: VisitTimes.bookButton(start, zone), isLoading: store.booking) { Task { await store.bookPicked() } }
-                WCSecondaryButton(title: "Call me to pick a time", isEnabled: !store.booking) { Task { await store.askForCall() } }
-            } else {
-                WCPrimaryButton(title: "Call me to pick a time", isLoading: store.booking) { Task { await store.askForCall() } }
-            }
-        }
-        .hiNav(title: "Confirmation visit")
-        .task {
-            if store.slots == nil { await store.loadSlots() }
+    }
+
+    @ViewBuilder private var footerButtons: some View {
+        if hasTimes, let slot = store.pickedSlot, let start = VisitTimes.parse(slot.start) {
+            WCPrimaryButton(title: VisitTimes.bookButton(start, zone), isLoading: store.booking) { Task { await store.bookPicked() } }
+            WCSecondaryButton(title: "Call me to pick a time", isEnabled: !store.booking) { Task { await store.askForCall() } }
+        } else {
+            WCPrimaryButton(title: "Call me to pick a time", isLoading: store.booking) { Task { await store.askForCall() } }
         }
     }
 
@@ -110,9 +146,11 @@ struct BookScreen: View {
                 Spacer(minLength: 8)
                 Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.red).opacity(on ? 1 : 0).accessibilityHidden(true)
             }
+            .frame(minHeight: Theme.minTap)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .accessibilityLabel("\(VisitTimes.weekdayLong(day.date, zone)), \(VisitTimes.monthDay(day.date, zone)), \(words)")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

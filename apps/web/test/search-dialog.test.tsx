@@ -241,4 +241,21 @@ describe('search dialog', () => {
       'GET /api/search?q=lop',
     ]);
   });
+
+  it('shows retry on search failure even when the query looks like a street address', async () => {
+    let fail = true;
+    api = stubApi({
+      'GET /api/search?q=123%20Oak%20St': () => (fail ? { status: 500, body: { error: 'boom' } } : { body: LOP }),
+    });
+    const { user } = renderPage();
+    const combobox = await openFromButton(user);
+
+    await user.type(combobox, '123 Oak St');
+    expect(await screen.findByText(search.addressLocateBadge)).toBeInTheDocument();
+    const retry = await screen.findByRole('button', { name: search.retry });
+    fail = false;
+    await user.click(retry);
+
+    await screen.findByRole('group', { name: search.customers });
+  });
 });

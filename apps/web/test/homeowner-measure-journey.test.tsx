@@ -258,4 +258,29 @@ describe('the homeowner measures a window in the browser, with a bank card', () 
       forgetArSupport();
     }
   });
+
+  it('shows camera permission recovery and photo-library fallback on card capture when camera is blocked', async () => {
+    const query = vi.fn(async () => ({ state: 'denied' as PermissionState }));
+    const prevPerms = Object.getOwnPropertyDescriptor(navigator, 'permissions');
+    Object.defineProperty(navigator, 'permissions', { value: { query }, configurable: true });
+    stubApi({
+      [`GET /api/public/quote/${SLUG}`]: () => ({ body: QUOTE_CONFIG }),
+      [`GET ${BASE}/company`]: () => ({ body: COMPANY }),
+      [`POST ${BASE}/requests`]: () => ({ status: 201, body: CREATED }),
+      [`GET ${BASE}/requests/${REQ}`]: () => ({ body: view() }),
+    });
+    writeSeed(SLUG, { quoteId: QUOTE_ID, address: ADDRESS, services: ['windows'] });
+    const user = userEvent.setup();
+    try {
+      const { container } = render(<MeasurePage slug={SLUG} />);
+      await user.click(await screen.findByRole('button', { name: copy.coachStart }));
+      await user.click(await screen.findByRole('button', { name: copy.roomsMeasure }));
+      expect(await screen.findByText(copy.cardCameraBlocked)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: copy.cardLibrary })).toBeInTheDocument();
+      expect(container.querySelector('input[data-card-library]')).not.toBeNull();
+    } finally {
+      if (prevPerms) Object.defineProperty(navigator, 'permissions', prevPerms);
+      else Reflect.deleteProperty(navigator, 'permissions');
+    }
+  });
 });

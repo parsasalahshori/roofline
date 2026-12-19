@@ -37,11 +37,13 @@ struct FreezeFrameEditor: View {
     /// The window's own frame inside the rectangle (found in the photo after the rectangle settles; dropped while a dot is dragged).
     @State private var frame: FreezeFrameFound?
     @State private var frameTask: Task<Void, Never>?
+    @State private var depthFill: Double?
+    @State private var draggingHandle: Int?
 
     private var photoNumber: Int { earlier.count + 1 }
 
     var body: some View {
-        let editing = FreezeEditing(capture: capture, earlier: earlier, rect: rect, frame: frame)
+        let editing = FreezeEditing(capture: capture, earlier: earlier, rect: rect, frame: frame, depthFill: depthFill)
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 0) {
@@ -53,17 +55,25 @@ struct FreezeFrameEditor: View {
                                      outline: editing.outline, innerOutline: editing.windowOutline, plates: editing.plates,
                                      snap: { i, p in i < 4 ? photo.image.cgImage.flatMap { PhotoSnap.snap(p, in: $0) } : nil },
                                      gain: 1, sideHandlesFrom: 4,
+                                     onDraggingChange: { draggingHandle = $0 },
                                      voiceOver: "Photo of the window. The outline has a dot on each corner and a square on each side. Touch one and drag to move it. Pinch to zoom.")
                             .allowsHitTesting(stage != .looking && rect != nil)
                     }
                     if stage == .looking {
                         ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(1.4)
+                            .accessibilityLabel("Finding window corners")
                     }
                     if stage == .findingWindow {
                         findingPill
                     }
+                    if let handle = draggingHandle, let w = editing.widthIn, let h = editing.heightIn {
+                        liveDragPill(handle: handle, widthIn: w, heightIn: h)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let warning = editing.plausibilityWarning, stage != .looking {
+                    warningBanner(warning, implausible: !editing.assessment.isPlausible)
+                }
                 hint(editing)
                 controls(editing)
             }
@@ -90,8 +100,10 @@ struct FreezeFrameEditor: View {
         proposed = nil
         attempt = nil
         depthOnly = nil
+        depthFill = nil
         proposalApplied = nil
         frame = nil
+        draggingHandle = nil
         frameTask?.cancel()
         guard let cg = image.cgImage else { return }
         let view = capture.view
@@ -114,6 +126,7 @@ struct FreezeFrameEditor: View {
         guard !Task.isCancelled else { return }
         attempt = asked
         depthOnly = depthFound?.rect
+        depthFill = depthFound?.fill
         services.dumpCapture?(capture)
         let result = await Task.detached(priority: .userInitiated) { FreezeProposal.resolve(in: cg, view: view, ai: asked?.detection, depth: depthFound) }.value
         guard !Task.isCancelled else { return }
@@ -196,6 +209,13 @@ struct FreezeFrameEditor: View {
                 HStack {
                     Text(title).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.white.opacity(0.85))
                     Spacer()
+                    if editing.canUse {
+                        Text(editing.confidenceTier.shortLabel)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(editing.confidenceTier == .high ? Color.green : (editing.confidenceTier == .medium ? Color.white : Theme.tape))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Color.white.opacity(0.14), in: Capsule())
+                    }
                     Text(photosLine).font(.footnote.weight(.semibold)).foregroundStyle(Theme.tape)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -250,6 +270,58 @@ struct FreezeFrameEditor: View {
         parts.append(photosLine)
         if editing.needsCheck { parts.append("Your photos differ a little") }
         return parts.joined(separator: ". ")
+    }
+
+    /// Live floating W × H dimension pill updating in real time while dragging a corner or side handle.
+    private func liveDragPill(handle: Int, widthIn: Double, heightIn: Double) -> some View {
+        let handleText = handle < 4 ? "Corner \(handle + 1)" : "Side edge"
+        return VStack {
+            HStack(spacing: 10) {
+                Text(handleText)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.tape)
+                Divider().frame(height: 16).overlay(Color.white.opacity(0.3))
+                Text(SizeFormat.pair(widthIn, heightIn, size: 17, weight: .bold, color: .white, unit: true))
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .hudCapsule()
+            .padding(.top, 10)
+            Spacer()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Calm warning banner surfaced before saving when the quad looks skewed or outside plausible window bounds.
+    private func warningBanner(_ text: String, implausible: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: WCIcon.alert.symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(implausible ? Color.orange : Theme.tape)
+            Text(text)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background((implausible ? Color.orange : Theme.tape).opacity(0.2), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder((implausible ? Color.orange : Theme.tape).opacity(0.6), lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func resetToDetected() {
+        guard let found = proposed else { return }
+        rect = found.rect
+        stage = [.ai, .aiQuad, .aiDepth].contains(found.source) ? .proposedByAI : (found.source == .depth ? .proposedByDepth : .proposedByPhoto)
+        Haptics.tap()
+        if let image = photo?.image { findFrame(in: found.rect, of: image) }
     }
 
     /// A small spinner on the photo while the AI looks: the corners can be dragged under it.
@@ -316,12 +388,26 @@ struct FreezeFrameEditor: View {
                 .accessibilityHint("Keeps this window and goes on to name it")
             }
             .padding(.horizontal, 16)
-            if allowAnother, photoNumber < ArCaptureModel.maxPhotos, let now = editing.sent {
-                Button { onAddAnother(now) } label: {
-                    Text("Take another photo to double-check").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .frame(minHeight: Theme.minTap)
+            if editing.canResetToDetected(proposed?.rect) || (allowAnother && photoNumber < ArCaptureModel.maxPhotos && editing.sent != nil) {
+                HStack(spacing: 16) {
+                    if editing.canResetToDetected(proposed?.rect) {
+                        Button(action: resetToDetected) {
+                            Label("Reset corners", systemImage: WCIcon.undo.symbol)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.tape)
+                                .frame(minHeight: Theme.minTap)
+                        }
+                        .accessibilityLabel("Reset corners to detected frame")
+                    }
+                    if allowAnother, photoNumber < ArCaptureModel.maxPhotos, let now = editing.sent {
+                        Button { onAddAnother(now) } label: {
+                            Text("Take another photo to double-check").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                .frame(minHeight: Theme.minTap)
+                        }
+                        .accessibilityHint("Keeps this photo and takes another of the same window, to check the size against")
+                    }
                 }
-                .accessibilityHint("Keeps this photo and takes another of the same window, to check the size against")
+                .padding(.horizontal, 16)
             }
         }
         .padding(.top, 6)

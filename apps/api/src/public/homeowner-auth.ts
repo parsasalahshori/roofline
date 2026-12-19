@@ -1,11 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Request, RequestHandler } from 'express';
-import { ipKeyGenerator, MemoryStore, type Options } from 'express-rate-limit';
+import { ipKeyGenerator, type Options } from 'express-rate-limit';
 import { getHomeownerRequest, type HomeownerRequestRow, type TenantContext, withTenant } from '@roofline/db';
 import { HOMEOWNER_MAX_UPLOADS, HOMEOWNER_TOKEN_RE, type InstantQuoteSettings } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
 import { AppError } from '../errors.ts';
-import { createAllowance } from '../rate-limit.ts';
+import { BoundedMemoryStore, createAllowance } from '../rate-limit.ts';
 import { UUID } from '../validate.ts';
 import { pageFor } from './quote-access.ts';
 
@@ -96,23 +96,26 @@ export function bearerToken(req: Request): string | null {
   return token !== undefined && HOMEOWNER_TOKEN_RE.test(token) ? token : null;
 }
 
-/** Counts events per key without ever refusing; the caller asks `blocked` first. */
-class Tally {
-  private readonly store = new MemoryStore();
+/** Counts events per key without ever refusing; the caller asks `blocked` first. Bounded in size and TTL. */
+export class Tally {
+  private readonly store: BoundedMemoryStore;
   constructor(
     windowMs: number,
     private readonly limit: number,
+    opts: { maxKeys?: number; now?: () => number } = {},
   ) {
-    // MemoryStore reads only windowMs from the options.
+    this.store = new BoundedMemoryStore(opts);
     this.store.init({ windowMs } as Options);
   }
+  get size(): number {
+    return this.store.size;
+  }
   async blocked(key: string): Promise<boolean> {
-    const hit = await this.store.get(key);
-    // The store keeps a count until the key's next hit or its own sweep, so the end of the window is checked here.
+    const hit = this.store.get(key);
     return hit !== undefined && hit.totalHits >= this.limit && (hit.resetTime === undefined || hit.resetTime.getTime() > Date.now());
   }
   async add(key: string): Promise<void> {
-    await this.store.increment(key);
+    this.store.increment(key);
   }
 }
 

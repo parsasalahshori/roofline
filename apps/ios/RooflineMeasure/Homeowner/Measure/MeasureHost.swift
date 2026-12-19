@@ -98,10 +98,11 @@ struct UnsupportedMeasureView: View {
     }
 
     private var detail: String {
+        let brandName = Brand.current.name
         switch reason {
-        case .noCamera: return "This device can't measure with a camera. Your request is saved. Open WinChoice on your iPhone to measure your windows."
+        case .noCamera: return "This device can't measure with a camera. Your request is saved. Open \(brandName) on your iPhone to measure your windows."
         case .noDepth: return "Scanning a room needs the depth sensor in a Pro iPhone. Tap the 4 corners of each window instead, or take a photo with a bank card."
-        case .cameraOff: return "WinChoice uses the camera only to measure your windows. Turn it on in Settings, then come back."
+        case .cameraOff: return "\(brandName) uses the camera only to measure your windows. Turn it on in Settings, then come back."
         case .cameraRestricted: return CameraAccess.restrictedText + " Ask whoever manages this iPhone to allow it, or measure from another iPhone."
         }
     }

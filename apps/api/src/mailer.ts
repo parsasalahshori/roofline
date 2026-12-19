@@ -116,14 +116,22 @@ async function postmarkMessageId(res: Response): Promise<string | null> {
  * sending it. The body is left out in production, because it can carry sign-in and reset links.
  */
 export class ConsoleMailer implements Mailer {
-  readonly configured = false;
+  readonly configured: boolean;
+  private readonly includeBody: boolean;
+  private readonly fakeSent: boolean;
 
   /** Warns at every start (not only in production): email is only being logged. */
-  constructor(private readonly includeBody: boolean) {
+  constructor(includeBody: boolean, fakeSent = false) {
+    this.includeBody = includeBody;
+    this.fakeSent = fakeSent;
+    this.configured = fakeSent;
     console.warn('[mail] Email is not connected: messages are logged, not sent. Add POSTMARK_TOKEN and MAIL_FROM to send them.');
   }
 
   async send(msg: MailMessage): Promise<MailOutcome> {
+    if (this.fakeSent) {
+      return { sent: true, messageId: 'fake' };
+    }
     const body = this.includeBody ? `\n${msg.text}` : '';
     console.log(`[mail not sent: no POSTMARK_TOKEN] to=${msg.to} subject=${JSON.stringify(msg.subject)}${body}`);
     return { sent: false, held: false, reason: NOT_CONNECTED };

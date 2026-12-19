@@ -19,6 +19,7 @@ export const doors = {
   // One route
   routeLoading: 'Loading the route',
   routeError: "We couldn't load this route.",
+  retry: 'Try again',
   routeMapLabel: 'Map of the doors on this route',
   stopsHeading: 'Doors in order',
   /** "Door 3 of 12" */

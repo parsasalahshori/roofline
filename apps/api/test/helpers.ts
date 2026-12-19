@@ -272,6 +272,7 @@ export function testConfig(
     LIVE_TEST_PHONES: [],
     LIVE_TEST_EMAILS: [],
     ESTIMATOR_AGENT_DAILY_CAP: 20,
+    GEOCODER_FALLBACK: 'public',
     ...overrides,
   };
 }

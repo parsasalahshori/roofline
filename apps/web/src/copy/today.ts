@@ -42,4 +42,5 @@ export const today = {
   fromFrontDeskUrgent: 'Urgent, from Front Desk',
   draftsLabel: 'Plans waiting for your OK',
   loadFailed: 'We could not load this.',
+  retry: 'Try again',
 } as const;

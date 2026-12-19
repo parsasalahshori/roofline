@@ -148,9 +148,14 @@ struct HybridFlowView: View {
                 .accessibilityAddTraits(.isHeader)
             Text(message).font(.body).foregroundStyle(Color.white.opacity(0.9)).multilineTextAlignment(.center)
             WCPrimaryButton(title: "Try again") { store.measureSession = MeasureSession(method: session.method, room: session.room, number: session.number) }
-            WCSecondaryButton(title: "Measure one window at a time instead") {
-                store.method = .corners
-                store.measureSession = MeasureSession(method: .corners, room: session.room, number: session.number)
+            if store.isAvailable(.corners) {
+                WCSecondaryButton(title: "Measure one window at a time instead") {
+                    store.method = .corners
+                    store.measureSession = MeasureSession(method: .corners, room: session.room, number: session.number)
+                }
+            }
+            if store.isAvailable(.card) {
+                WCSecondaryButton(title: "Measure with a photo instead") { photoMethod() }
             }
             closeButton
         }
@@ -164,6 +169,7 @@ struct HybridFlowView: View {
             Text("Close").font(.body.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
                 .frame(maxWidth: .infinity, minHeight: Theme.minTap).contentShape(Rectangle())
         }
+        .accessibilityLabel("Close")
     }
 
     private func photoMethod() {
@@ -276,7 +282,7 @@ struct HybridWindowList: View {
                         Text("Window \(item.letter)").font(.headline).foregroundStyle(item.included ? Theme.ink : Theme.ink2).strikethrough(!item.included)
                     }
                     SizeText(widthIn: item.widthIn, heightIn: item.heightIn, size: 20, weight: .bold, unit: true, color: item.included ? Theme.ink : Theme.ink2, relativeTo: .title3)
-                    Text("\(model.room) · \(ScanWording.sourceLine(item.confidence))").font(.subheadline).foregroundStyle(Theme.ink2)
+                    Text("\(model.room) · \(ScanWording.sourceLine(item.confidence))\(item.measurable ? " · \(item.panFrames) views" : "")").font(.subheadline).foregroundStyle(Theme.ink2)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if item.included {
                         Text(HybridWording.rowStatus(item)).font(.subheadline.weight(item.isFinished ? .semibold : .regular))
@@ -351,7 +357,7 @@ struct HybridCloseupScreen: View {
             preview
             ScanCaptureOverlay(ui: model.closeupUi, shots: model.closeupShots, finding: false, corners: model.window(windowId)?.estimate.cornersM, title: title,
                                onClose: finish, onRedo: { model.redoCloseups() }, onShutter: { camera.manualShutter() }, onNext: {}, onSkip: { camera.skipCorner() }, onStop: finish,
-                               closeupsOnly: true, stopTitle: "Done", stopEnabled: true, photoSize: model.panPhotoSize, closeTitle: "Back to the windows")
+                               closeupsOnly: true, isDepthSensor: true, stopTitle: "Done", stopEnabled: true, photoSize: model.panPhotoSize, closeTitle: "Back to the windows")
         }
         .onChange(of: camera.closeupUi.step?.phase) { _, phase in
             // All four corners taken or skipped: a moment to see it, then back to the list
@@ -502,12 +508,19 @@ struct HybridResultsView: View {
                         Text("Window \(item.letter)").font(.headline).foregroundStyle(Theme.ink)
                     }
                     SizeText(widthIn: size.widthIn, heightIn: size.heightIn, size: 20, weight: .bold, unit: true, color: Theme.ink, relativeTo: .title3)
-                    Label {
-                        Text(HybridWording.outcomeTitle(outcome)).font(.subheadline.weight(.semibold))
-                    } icon: {
-                        Image(systemName: outcomeSymbol(outcome))
+                    HStack(spacing: 8) {
+                        Label {
+                            Text(HybridWording.outcomeTitle(outcome)).font(.subheadline.weight(.semibold))
+                        } icon: {
+                            Image(systemName: outcomeSymbol(outcome))
+                        }
+                        .foregroundStyle(outcomeColor(outcome))
+                        if outcome == .measured {
+                            WCTag(text: "High confidence", kind: .ok)
+                        } else if outcome == .check && size.fromScan {
+                            WCTag(text: "Review", kind: .info)
+                        }
                     }
-                    .foregroundStyle(outcomeColor(outcome))
                     Text(detailLine(outcome, fromScan: size.fromScan)).font(.footnote).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

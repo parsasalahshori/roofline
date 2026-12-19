@@ -49,7 +49,16 @@ function ApprovalsSection() {
   let body: ReactNode;
   if (query.data === undefined) {
     // While the plans load, a skeleton: "Nothing needs your OK" must not flash first
-    body = query.isPending ? <Skeleton lines={3} height="3rem" /> : <p className={styles.note}>{errors.generic}</p>;
+    body = query.isPending ? (
+      <Skeleton lines={3} height="3rem" />
+    ) : (
+      <div className={styles.note} role="alert">
+        <span>{errors.generic}</span>
+        <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>
+          {today.retry}
+        </Button>
+      </div>
+    );
   } else if (newest === undefined) {
     body = (
       <p className={styles.quiet}>
@@ -90,7 +99,12 @@ function VisitsSection({ zone, seesEveryone }: { zone: string; seesEveryone: boo
     body = query.isPending ? (
       <Skeleton lines={3} height="3.5rem" />
     ) : (
-      <p className={styles.note}>{errors.generic}</p>
+      <div className={styles.note} role="alert">
+        <span>{errors.generic}</span>
+        <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>
+          {today.retry}
+        </Button>
+      </div>
     );
   } else if (visits.length === 0) {
     body = (

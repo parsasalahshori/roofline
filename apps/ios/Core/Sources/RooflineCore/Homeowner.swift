@@ -372,7 +372,7 @@ public enum HomeownerRequestStatus: String, Codable, Sendable {
     case callback
 }
 
-/// The main roof's corners as [longitude, latitude], to draw on the app's own map.
+/// The home's exterior corners as [longitude, latitude], to draw on the app's own map.
 public struct HomeownerOutline: Codable, Equatable, Sendable {
     public var center: [Double]
     public var ring: [[Double]]

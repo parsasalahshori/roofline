@@ -1,10 +1,11 @@
-import { Button, Icon, IconButton, useFocusTrap } from '@roofline/ui';
+import { Banner, Button, Icon, IconButton, useFocusTrap } from '@roofline/ui';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { useMe, useSearch } from '../../api/hooks.ts';
 import { rail } from '../../copy/rail.ts';
 import { search } from '../../copy/search.ts';
+import { looksLikeAddress } from '../../features/measure/address.ts';
 import styles from './SearchDialog.module.css';
 import { readRecents } from '../recents.ts';
 import { OPEN_SEARCH_EVENT } from './openSearch.ts';
@@ -116,6 +117,8 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
   const optionId = (index: number) => `${listId}-option-${index}`;
   const activeId = active ? optionId(activeIndex) : undefined;
   const showList = options.length > 0;
+  const loading = typing && value.trim().length >= 2 && (debounced !== value || query.isPending);
+  const addressTyped = looksLikeAddress(value);
 
   // Keep the active result on screen while the arrow keys move through a long list
   useEffect(() => {
@@ -127,6 +130,13 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
     if (option.external) window.location.assign(option.href);
     else void navigate(option.href);
     onClose();
+  }
+
+  function clearSearch() {
+    setValue('');
+    setDebounced('');
+    setActiveKey(null);
+    inputRef.current?.focus();
   }
 
   function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
@@ -150,7 +160,8 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
           return (
             <div key={group} role="group" aria-labelledby={headingId} className={styles.group}>
               <div id={headingId} className={styles.heading}>
-                {search[group]}
+                <span>{search[group]}</span>
+                {group === 'actions' && addressTyped ? <span className={styles.locateBadge}>{search.addressLocateBadge}</span> : null}
               </div>
               {items.map(({ option, index }) => {
                 const isActive = option === active;
@@ -175,23 +186,42 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
       </div>
   );
 
+  const errorBlock = query.isError && value.trim().length >= 2 && debounced === value ? (
+    <div className={styles.feedback} role="alert">
+      <Banner tone="danger">{query.error.message || search.searchFailed}</Banner>
+      <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>
+        {search.retry}
+      </Button>
+    </div>
+  ) : null;
+
   let content: ReactNode;
   if (showList) {
-    const loading = typing && value.trim().length >= 2 && (debounced !== value || query.isPending);
     content = (
       <>
         {list}
-        {loading ? <StatusLine text={search.searching} /> : null}
+        {loading ? <StatusLine text={search.searching} /> : errorBlock}
+        {!loading && !query.isError && addressTyped && found.length === 0 && current ? (
+          <p className={styles.locateHint}>{search.addressLocateReady}</p>
+        ) : null}
       </>
     );
   } else if (!typing || value.trim().length < 2) {
     content = <StatusLine text={search.hint} />;
-  } else if (debounced !== value || query.isPending) {
+  } else if (loading) {
     content = <StatusLine text={search.searching} />;
   } else if (query.isError) {
-    content = <StatusLine text={query.error.message} />;
+    content = errorBlock;
   } else {
-    content = <StatusLine text={search.noMatches(debounced)} />;
+    content = (
+      <div className={styles.empty}>
+        <StatusLine text={search.noMatches(debounced)} />
+        <p className={styles.emptyHint}>{search.noMatchesHint}</p>
+        <Button variant="ghost" size="sm" onClick={clearSearch}>
+          {search.clear}
+        </Button>
+      </div>
+    );
   }
 
   // Portaled to the body, so the dialog sits above the top bar, the Window and the dock
@@ -203,26 +233,47 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
       }}
     >
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={search.dialogTitle} tabIndex={-1} className={styles.dialog}>
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          autoComplete="off"
-          aria-autocomplete="list"
-          aria-label={search.inputLabel}
-          placeholder={search.placeholder}
-          aria-expanded={showList}
-          aria-controls={showList ? listId : undefined}
-          aria-activedescendant={activeId}
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setActiveKey(null);
-          }}
-          onKeyDown={onInputKeyDown}
-          className={styles.input}
-        />
+        <div className={styles.inputRow} data-loading={loading ? 'true' : undefined}>
+          <Icon name="search" size={18} className={styles.inputIcon} />
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            autoComplete="off"
+            aria-autocomplete="list"
+            aria-label={search.inputLabel}
+            placeholder={search.placeholder}
+            aria-expanded={showList}
+            aria-controls={showList ? listId : undefined}
+            aria-activedescendant={activeId}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setActiveKey(null);
+            }}
+            onKeyDown={onInputKeyDown}
+            className={styles.input}
+          />
+          {loading ? <span className={styles.spinner} aria-hidden="true" /> : null}
+          {value !== '' ? (
+            <IconButton label={search.clear} icon={<Icon name="x" size={16} />} onClick={clearSearch} className={styles.clearButton} />
+          ) : null}
+        </div>
         {content}
+        <div className={styles.footer} aria-label={search.navHintsLabel}>
+          <span className={styles.keyHint}>
+            <kbd className={styles.kbd}>{search.navArrowsKey}</kbd>
+            {search.navArrowsLabel}
+          </span>
+          <span className={styles.keyHint}>
+            <kbd className={styles.kbd}>{search.navEnterKey}</kbd>
+            {search.navEnterLabel}
+          </span>
+          <span className={styles.keyHint}>
+            <kbd className={styles.kbd}>{search.navEscKey}</kbd>
+            {search.navEscLabel}
+          </span>
+        </div>
       </div>
     </div>,
     document.body,

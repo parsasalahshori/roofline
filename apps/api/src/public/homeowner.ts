@@ -60,6 +60,7 @@ import type { AppDeps } from '../app.ts';
 import { arProblem, readImageInfo, roomPlanProblem, sizePhotoWindow } from '../estimator/window-uploads.ts';
 import { AppError, fieldOf, MESSAGES } from '../errors.ts';
 import { bookedTimes, bookVisit, offeredSlots, officeAlert, startFollowUp } from '../quote/booking.ts';
+import { BoundedMemoryStore } from '../rate-limit.ts';
 import { quoteIpHash } from '../quote/guards.ts';
 import { estimateForHomeowner } from '../quote/homeowner-estimate.ts';
 import { canonicalJson, HEIC_MESSAGE, readUpload } from '../routes/window-measurements.ts';
@@ -295,6 +296,7 @@ function perIpLimit(scope: string, limit: number, windowMs: number): RequestHand
   return rateLimit({
     windowMs,
     limit,
+    store: new BoundedMemoryStore(),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator: (req) => `ho-${scope}:${ipKeyGenerator(req.ip ?? 'unknown')}`,

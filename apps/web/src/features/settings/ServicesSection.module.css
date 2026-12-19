@@ -46,6 +46,24 @@
   gap: 6px;
 }
 
+.toggle {
+  gap: 4px;
+}
+
+.compact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.compactText {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--font-size-body);
+  text-wrap: pretty;
+}
+
 .body {
   display: grid;
   gap: 16px;

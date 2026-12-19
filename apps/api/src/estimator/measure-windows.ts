@@ -19,7 +19,7 @@ import type { AppDeps } from '../app.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { StreetViewUnavailableError, type StreetViewPano } from '../providers/street-view.ts';
 import { DetectorUnconfiguredError } from '../providers/window-detector.ts';
-import { ensureFootprintTiles } from './footprint-tiles.ts';
+import { ensureFootprintTiles, footprintWaitBudget } from './footprint-tiles.ts';
 import { FOOTPRINT_SEARCH_M, homeFromAddress, mainOf, pointOf, tilesFor } from './measure.ts';
 import { heightLayersFor, roof3dForHome } from './roof-3d.ts';
 import { solarForHome } from './solar.ts';
@@ -70,7 +70,7 @@ async function homeOf(deps: AppDeps, ctx: TenantContext, i: { propertyId?: strin
 async function outlineOf(deps: AppDeps, ctx: TenantContext, property: PropertyRow, point: LngLat): Promise<{ ring: LngLat[]; source: WindowGeometry['outlineSource'] } | null> {
   const { tiles, state } = tilesFor(property, point);
   try {
-    await ensureFootprintTiles(deps, tiles, { state, waitMs: deps.config.FOOTPRINT_WAIT_MS });
+    await ensureFootprintTiles(deps, tiles, { state, waitMs: footprintWaitBudget(deps.config) });
   } catch (err) {
     deps.logError?.(err, 'window-footprints');
   }

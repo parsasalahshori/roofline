@@ -24,6 +24,10 @@ struct ScanHud: View {
                     .padding(.horizontal, 16).frame(minHeight: Theme.minTap)
                     .hudCapsule()
                 Spacer()
+                Label("Depth sensor", systemImage: WCIcon.lidar.symbol)
+                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.tape)
+                    .padding(.horizontal, 10).frame(minHeight: 36)
+                    .hudCapsule()
             }
             .padding(.horizontal, 12).padding(.top, 8)
             HStack(spacing: 8) {
@@ -40,7 +44,13 @@ struct ScanHud: View {
             .padding(.horizontal, 12)
             Spacer()
             if !windows.isEmpty { chips }
-            Text(progress.hint).font(.body.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
+            VStack(spacing: 4) {
+                Text(progress.hint).font(.body.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center)
+                if progress.windowsFound == 0 {
+                    Text("Keep full windows in frame and hold steady in good light.")
+                        .font(.caption.weight(.medium)).foregroundStyle(Color.white.opacity(0.8)).multilineTextAlignment(.center)
+                }
+            }
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .hudPanel()
                 .padding(.horizontal, 20)
@@ -77,6 +87,9 @@ struct ScanHud: View {
                         Text(w.letter).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.tapeInk)
                             .frame(width: 24, height: 24).background(Theme.tape, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         SizeText(widthIn: w.widthIn, heightIn: w.heightIn, size: 16, weight: .semibold, unit: true, color: .white, relativeTo: .callout)
+                        Circle()
+                            .fill(w.confidence == .high ? Color.green : (w.confidence == .medium ? Theme.tape : Color.orange))
+                            .frame(width: 7, height: 7)
                     }
                     .padding(.horizontal, 10).frame(minHeight: 40)
                     .hudCapsule()

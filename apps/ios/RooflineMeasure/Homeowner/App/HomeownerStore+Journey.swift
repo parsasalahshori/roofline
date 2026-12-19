@@ -1,6 +1,9 @@
 import Foundation
+import os
 import RooflineCore
 import SwiftUI
+
+private let journeyLogger = Logger(subsystem: "com.premjeetech.winchoice", category: "Journey")
 
 // The journey's actions: pick services, confirm the address, the contact form, the visit. Every call to the server in
 // the app goes through the store, so each screen only says what the homeowner did.
@@ -299,9 +302,26 @@ extension HomeownerStore {
 
     func loadStatus() async {
         guard let s = session else { return }
-        if let st = try? await api.status(s) {
+        loadingStatus = true
+        statusError = nil
+        defer { loadingStatus = false }
+        do {
+            let st = try await api.status(s)
             status = st
             offline = false
+            statusError = nil
+        } catch let e as HomeownerAPIError {
+            if e.isNetwork {
+                offline = true
+                statusError = e.message
+            } else {
+                statusError = e.message
+            }
+            journeyLogger.warning("loadStatus failed with API status \(e.status ?? -1, privacy: .public) code=\(e.code ?? "none", privacy: .public)")
+        } catch {
+            offline = true
+            statusError = LiveHomeownerAPI.offlineMessage
+            journeyLogger.warning("loadStatus failed due to connectivity error")
         }
     }
 

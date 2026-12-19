@@ -26,14 +26,20 @@ function renderServices(routes: Routes, role: 'owner' | 'office' | 'rep' = 'owne
 const card = (name: string) => screen.findByRole('region', { name });
 
 describe('Connections: the service cards', () => {
-  it('a connected service says so and asks for nothing', async () => {
-    renderServices(
+  it('a connected service starts collapsed with a compact summary and expands on click', async () => {
+    const { user } = renderServices(
       connectionsRoute([service('anthropic', { label: 'Anthropic', state: 'connected', mode: 'real', powers: ['Agents write real messages'], settings: [{ name: 'ANTHROPIC_API_KEY', present: true, required: true }] })]),
     );
     const anthropic = within(await card('Anthropic'));
     expect(anthropic.getByText(connections.serviceStates.connected)).toBeInTheDocument();
-    expect(anthropic.getByText(connections.poweredLabel)).toBeInTheDocument();
     expect(anthropic.getByText('Agents write real messages')).toBeInTheDocument();
+    expect(anthropic.queryByText(connections.poweredLabel)).not.toBeInTheDocument();
+    const toggle = anthropic.getByRole('button', { name: connections.showDetails });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(toggle);
+    expect(anthropic.getByRole('button', { name: connections.hideDetails })).toHaveAttribute('aria-expanded', 'true');
+    expect(anthropic.getByText(connections.poweredLabel)).toBeInTheDocument();
     expect(anthropic.queryByText(connections.pasteLabel)).not.toBeInTheDocument();
     expect(anthropic.queryByText(connections.demoNote)).not.toBeInTheDocument();
   });
@@ -99,7 +105,7 @@ describe('Connections: the service cards', () => {
   });
 
   it('owner steps show done, not done, and check yourself', async () => {
-    renderServices(
+    const { user } = renderServices(
       connectionsRoute([
         service('stripe', {
           label: 'Stripe',
@@ -114,6 +120,7 @@ describe('Connections: the service cards', () => {
       ]),
     );
     const stripe = within(await card('Stripe'));
+    await user.click(stripe.getByRole('button', { name: connections.showDetails }));
     const item = (text: string) => stripe.getByText(text).closest('li') as HTMLElement;
     expect(within(item('Run the plan sync once')).getByText(connections.stepDone)).toBeInTheDocument();
     expect(within(item('Register the webhook')).getByText(connections.stepNotDone)).toBeInTheDocument();
@@ -139,10 +146,29 @@ describe('Connections: the Test button', () => {
   const testable = service('anthropic', { label: 'Anthropic', state: 'connected', mode: 'real', testable: true });
 
   it('is only on a service that can be tested', async () => {
-    renderServices(connectionsRoute([testable, service('turnstile', { label: 'Bot check', testable: false })]));
+    const { user } = renderServices(connectionsRoute([testable, service('turnstile', { label: 'Bot check', testable: false })]));
     const withTest = within(await card('Anthropic'));
+    await user.click(withTest.getByRole('button', { name: connections.showDetails }));
     expect(withTest.getByRole('button', { name: connections.test })).toBeInTheDocument();
     expect(within(await card('Bot check')).queryByRole('button', { name: connections.test })).not.toBeInTheDocument();
+  });
+
+  it('disables Test when required credentials are missing instead of firing a 409', async () => {
+    const missing = service('twilio', { label: 'Twilio', state: 'not_set', mode: 'off', missing: ['TWILIO_ACCOUNT_SID'], testable: true });
+    const incomplete = service('postmark', { label: 'Postmark', state: 'incomplete', mode: 'off', missing: ['POSTMARK_TOKEN'], testable: true });
+    const refused = service('stripe', { label: 'Stripe', state: 'refused', mode: 'real', missing: [], testable: true });
+    renderServices(connectionsRoute([missing, incomplete, refused]));
+
+    const twilio = within(await card('Twilio'));
+    expect(twilio.getByRole('button', { name: connections.test })).toBeDisabled();
+    expect(twilio.getByText(connections.testDisabledMissing)).toBeInTheDocument();
+
+    const postmark = within(await card('Postmark'));
+    expect(postmark.getByRole('button', { name: connections.test })).toBeDisabled();
+
+    const stripe = within(await card('Stripe'));
+    expect(stripe.getByRole('button', { name: connections.test })).toBeEnabled();
+    expect(api.count('POST /api/connections/twilio/test')).toBe(0);
   });
 
   it('shows what the test found when it worked', async () => {
@@ -152,7 +178,9 @@ describe('Connections: the Test button', () => {
         body: { ...testable, lastTest: { at: '2026-11-28T15:15:00.000Z', ok: true, message: 'All four models answered' } },
       }),
     });
-    await user.click(within(await card('Anthropic')).getByRole('button', { name: connections.test }));
+    const anthropic = within(await card('Anthropic'));
+    await user.click(anthropic.getByRole('button', { name: connections.showDetails }));
+    await user.click(anthropic.getByRole('button', { name: connections.test }));
     expect(await screen.findByText(/All four models answered/)).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`${connections.testOk}\\.`))).toBeInTheDocument();
     expect(api.count('POST /api/connections/anthropic/test')).toBe(1);
@@ -165,7 +193,9 @@ describe('Connections: the Test button', () => {
         body: { ...testable, state: 'refused', lastTest: { at: '2026-11-28T15:15:00.000Z', ok: false, message: 'The key was refused' } },
       }),
     });
-    await user.click(within(await card('Anthropic')).getByRole('button', { name: connections.test }));
+    const anthropic = within(await card('Anthropic'));
+    await user.click(anthropic.getByRole('button', { name: connections.showDetails }));
+    await user.click(anthropic.getByRole('button', { name: connections.test }));
     expect(await screen.findByText(/The key was refused/)).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`${connections.testFailed}\\.`))).toBeInTheDocument();
     expect(screen.getByText(connections.serviceStates.refused)).toBeInTheDocument();
@@ -176,7 +206,9 @@ describe('Connections: the Test button', () => {
       ...connectionsRoute([testable]),
       'POST /api/connections/anthropic/test': () => ({ status: 429, body: { error: 'Too many tests.' } }),
     });
-    await user.click(within(await card('Anthropic')).getByRole('button', { name: connections.test }));
+    const anthropic = within(await card('Anthropic'));
+    await user.click(anthropic.getByRole('button', { name: connections.showDetails }));
+    await user.click(anthropic.getByRole('button', { name: connections.test }));
     expect(await screen.findByText(connections.testBusy)).toBeInTheDocument();
     expect(screen.queryByText(connections.testError)).not.toBeInTheDocument();
   });

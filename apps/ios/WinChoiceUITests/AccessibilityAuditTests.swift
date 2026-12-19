@@ -79,6 +79,16 @@ final class AccessibilityAuditTests: XCTestCase {
     func testMethod() throws { try audit("method") }
     func testList() throws { try audit("list") }
     func testListWithAFailedWindow() throws { try audit("list-failed") }
+    func testListExportButtonPresent() throws {
+        let app = launch("list")
+        _ = app.wait(for: .runningForeground, timeout: 5)
+        XCTAssertTrue(app.descendants(matching: .any)["export-window-schedule"].waitForExistence(timeout: 5))
+    }
+    func testReadyExportButtonPresent() throws {
+        let app = launch("ready")
+        _ = app.wait(for: .runningForeground, timeout: 5)
+        XCTAssertTrue(app.descendants(matching: .any)["export-window-schedule"].waitForExistence(timeout: 5))
+    }
     func testStyles() throws { try audit("styles") }
     func testQuote() throws { try audit("quote") }
     func testCustomize() throws { try audit("customize") }

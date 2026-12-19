@@ -32,6 +32,10 @@ export const connections = {
   testFailed: 'Did not work',
   test: 'Test',
   testing: 'Testing…',
+  testDisabledMissing: 'Add the required settings above before testing this connection.',
+  showDetails: 'Details',
+  hideDetails: 'Hide',
+  connectedSummaryFallback: 'Connected and ready.',
   testBusy: 'This service was just tested. Try again in a few seconds.',
   testError: 'The test could not be run. Try again.',
   /** Said once, in words, where a time is shown ('Dec 3, 2:15 PM'). */

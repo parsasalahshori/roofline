@@ -25,8 +25,8 @@ struct ContactScreen: View {
                     .focused($focus, equals: .lastName)
             } header: {
                 if call {
-                    HiListHeading(title: "Get a call from WinChoice",
-                                  subtitle: callback ? "A person calls you about your estimate. It takes a minute." : "Tell us how to reach you. A WinChoice person calls about your estimate.")
+                    HiListHeading(title: "Get a call from \(store.brand.name)",
+                                  subtitle: callback ? "A person calls you about your estimate. It takes a minute." : "Tell us how to reach you. A \(store.brand.name) person calls about your estimate.")
                 } else {
                     HiListHeading(title: "Where should we send your request?")
                 }
@@ -77,6 +77,12 @@ struct ContactScreen: View {
         .task { await store.prepareContact() }
     }
 
+    #if DEBUG
+    private static let allowDebugLocalLegalURL = true
+    #else
+    private static let allowDebugLocalLegalURL = false
+    #endif
+
     private var legalLine: AttributedString {
         var out = AttributedString("We never sell your details.")
         out.foregroundColor = Theme.ink2
@@ -86,7 +92,8 @@ struct ContactScreen: View {
             link.foregroundColor = Theme.red
             out += AttributedString(" ") + link
         }
-        let privacy = store.company.privacyUrl.flatMap(URL.init), terms = store.company.termsUrl.flatMap(URL.init)
+        let privacy = ServerURLPolicy.validatedLegalURL(store.company.privacyUrl, allowDebugLocalhost: Self.allowDebugLocalLegalURL)
+        let terms = ServerURLPolicy.validatedLegalURL(store.company.termsUrl, allowDebugLocalhost: Self.allowDebugLocalLegalURL)
         if let p = privacy { add("Privacy", p) }
         if privacy != nil, terms != nil {
             var dot = AttributedString(" \u{00B7}")
@@ -118,10 +125,20 @@ struct ContactScreen: View {
                 ConsentToggle(isOn: draft.contactDraft.textConsent, text: c.textingText, note: "Optional.", strong: false, error: nil) {}
             } else {
                 HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Loading our consent wording…").font(.footnote).foregroundStyle(Theme.ink2)
+                    if store.offline {
+                        Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warnText)
+                        Text("Couldn't load consent wording. Check your connection.")
+                            .font(.footnote).foregroundStyle(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        ProgressView()
+                        Text("Loading our consent wording…").font(.footnote).foregroundStyle(Theme.ink2)
+                    }
                     Spacer()
-                    Button("Try again") { Task { await store.loadCompany() } }.font(.footnote.weight(.medium)).buttonStyle(.borderless)
+                    Button("Try again") { Task { await store.loadCompany() } }
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.borderless)
+                        .frame(minHeight: Theme.minTap)
                 }
             }
         } footer: {

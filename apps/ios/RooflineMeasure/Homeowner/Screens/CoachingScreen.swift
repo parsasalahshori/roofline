@@ -25,7 +25,7 @@ struct CoachingScreen: View {
                         .foregroundStyle(Theme.ink2)
                         .padding(.top, 4)
                 } else {
-                    Label("This device can't measure with a camera. Open WinChoice on your iPhone to measure your windows.", systemImage: WCIcon.alert.symbol)
+                    Label("This device can't measure with a camera. Open \(store.brand.name) on your iPhone to measure your windows.", systemImage: WCIcon.alert.symbol)
                         .font(.footnote)
                         .foregroundStyle(Theme.ink2)
                         .padding(.top, 4)

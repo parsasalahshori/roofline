@@ -80,6 +80,8 @@ export const measureGutters = {
   saveFailed: 'Your gutter changes did not save. Try again.',
   adjust: 'Adjust',
   done: 'Done',
+  undo: 'Undo',
+  undoShortcut: 'Ctrl/Cmd+Z to undo',
   estimateTag: 'Estimate',
 
   // Adjust

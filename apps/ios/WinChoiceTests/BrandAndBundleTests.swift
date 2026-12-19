@@ -17,6 +17,8 @@ final class BrandAndBundleTests: XCTestCase {
         let brand = Brand.current
         XCTAssertEqual(brand.name, "WinChoice")
         XCTAssertEqual(brand.wordmark, "WinChoice", "a text wordmark")
+        XCTAssertEqual(brand.slug, "winchoice")
+        XCTAssertEqual(Brand.fallback.slug, "winchoice")
         XCTAssertEqual(brand.colors.red, "#ED3A2B")
         XCTAssertEqual(brand.colors.navy, "#112337")
         XCTAssertEqual(brand.colors.navyDeep, "#061F3F")
@@ -77,7 +79,9 @@ final class BrandAndBundleTests: XCTestCase {
 
     func testThePrivacyManifestSaysNoTracking() throws {
         let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
-        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let raw = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(raw.lowercased().contains("roofing"), "WinChoice privacy manifest must be window-only")
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(raw.utf8), format: nil) as? [String: Any])
         XCTAssertEqual(plist["NSPrivacyTracking"] as? Bool, false)
         XCTAssertEqual((plist["NSPrivacyTrackingDomains"] as? [Any])?.count, 0)
         let types = (plist["NSPrivacyCollectedDataTypes"] as? [[String: Any]]) ?? []

@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, Providers } from '../src/app/providers.tsx';
 import { connections } from '../src/copy/connections.ts';
+import { legal } from '../src/copy/legal.ts';
 import { mapCopy } from '../src/copy/map.ts';
-import { MapView } from '../src/shell/map/MapView.tsx';
+import { MapView, readMapEnv } from '../src/shell/map/MapView.tsx';
 
 /*
  * A stand-in for MapLibre's Map. jsdom has no WebGL, so the real map cannot run here. The fake
@@ -687,5 +688,25 @@ describe('MapView', () => {
     unmount();
 
     expect(map.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('defaults readMapEnv().tiles to osm when VITE_MAP_TILES is undefined and keeps empty string when blanked', () => {
+    vi.stubEnv('VITE_MAP_TILES', '');
+    expect(readMapEnv().tiles).toBe('');
+
+    const env = import.meta.env as Record<string, unknown>;
+    const prev = env.VITE_MAP_TILES;
+    delete env.VITE_MAP_TILES;
+    try {
+      expect(readMapEnv().tiles).toBe('osm');
+    } finally {
+      env.VITE_MAP_TILES = prev;
+    }
+  });
+
+  it('shows the OpenStreetMap source indicator when falling back to OSM without a MapTiler key', async () => {
+    vi.stubEnv('VITE_MAP_TILES', 'osm');
+    renderMap();
+    expect(await screen.findByText(mapCopy.sourceOsm(legal.mapAttribution))).toBeInTheDocument();
   });
 });

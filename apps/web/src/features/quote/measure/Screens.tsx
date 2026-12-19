@@ -3,6 +3,7 @@ import type { HomeownerCompany, HomeownerRequestView, HomeownerWindow, WindowSty
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { homeownerMeasure as copy } from '../../../copy/homeownerMeasure.ts';
 import { formatPhone } from '../../../lib/phone.ts';
+import { safeHref } from '../../../lib/safeUrl.ts';
 import { useArSupport } from '../../measure/windows/ar/arSupport.ts';
 import { LazyArMeasure } from '../../measure/windows/ar/lazy.ts';
 import { visitTime } from '../time.ts';
@@ -118,6 +119,8 @@ export function MeasureWindow({
               const up = await client.upload(session, file);
               return { id: up.id, widthPx: up.widthPx, heightPx: up.heightPx, focal35mm: null, takenAt: null };
             }}
+            onFallback={() => setChosen('card')}
+            fallbackLabel={copy.measureCardInstead}
             onResult={(r) =>
               onDone({
                 id: windowId,
@@ -497,10 +500,10 @@ export function Contact({
           <Checkbox checked={form.consent} onChange={(v) => set('consent', v)} label={company.consent.text} error={errors.consent} />
           <Checkbox checked={text} onChange={setText} label={company.consent.textingText} />
           <p className={q.policyLinks}>
-            <a href={company.privacyUrl} target="_blank" rel="noopener noreferrer">
+            <a href={safeHref(company.privacyUrl)} target="_blank" rel="noopener noreferrer">
               {copy.privacy}
             </a>{' '}
-            <a href={company.termsUrl} target="_blank" rel="noopener noreferrer">
+            <a href={safeHref(company.termsUrl)} target="_blank" rel="noopener noreferrer">
               {copy.terms}
             </a>
           </p>

@@ -7,6 +7,7 @@ import type { ProposalStatus } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
 import type { Config } from '../config.ts';
 import { AppError, MESSAGES } from '../errors.ts';
+import { BoundedMemoryStore } from '../rate-limit.ts';
 
 const NOT_WORKING = "This proposal link doesn't work.";
 const GONE = 'This proposal link has expired.';
@@ -44,6 +45,7 @@ export function perTokenRateLimit(limit: number, windowMs: number): RequestHandl
   return rateLimit({
     windowMs,
     limit,
+    store: new BoundedMemoryStore(),
     standardHeaders: false,
     legacyHeaders: false,
     validate: { keyGeneratorIpFallback: false },

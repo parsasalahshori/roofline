@@ -51,10 +51,16 @@ struct CardPhotoFlow: View {
     private var intro: some View {
         NavigationStack {
             List {
+                if !typeSize.isAccessibilitySize {
+                    Section {
+                        CardPlacementDiagram()
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    }
+                }
                 Section {
-                    CardTip(icon: .card, title: "1. Tape or hold a bank card flat on the glass", detail: "In the middle of the window, the whole card in view, no glare. A credit card, debit card or driver's license works.")
-                    CardTip(icon: .back, title: "2. Stand about 4 feet back and take one photo", detail: "Straight in front of the window, with all of it in the photo and some room around it. Hold still.")
-                    CardTip(icon: .light, title: "3. Tap the card's 4 corners, then the window's 4 corners", detail: "The magnifier helps you hit the very tip of the card's rounded corners, then the 4 inside corners of the frame.")
+                    CardTip(icon: .card, title: "1. Tape or hold a bank card flat on the glass", detail: "In the middle of the window or flat against the inner trim, the whole card in view, no glare.")
+                    CardTip(icon: .back, title: "2. Stand about 4 feet back, level with the window", detail: "Hold your iPhone straight in front of the window (not at a steep angle) using the main 1× lens.")
+                    CardTip(icon: .light, title: "3. Tap the card's 4 corners, then the window's 4 corners", detail: "Use Zoom to card or the 4× magnifier to hit each corner tip accurately.")
                 } header: {
                     Text("One photo of the whole window, with a card on the glass.").font(.subheadline).foregroundStyle(Theme.ink2).textCase(nil)
                         .padding(.bottom, 4)
@@ -62,7 +68,16 @@ struct CardPhotoFlow: View {
                 if cameraDenied || cameraRestricted || cameraNote != nil {
                     Section {
                         if cameraDenied {
-                            notice(icon: .camera, "Camera access is off. Turn it on in Settings, then come back.", warn: true)
+                            VStack(alignment: .leading, spacing: 8) {
+                                notice(icon: .camera, "Camera access is off. Turn it on in Settings, then come back.", warn: true)
+                                Button("Open Settings") {
+                                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.regular)
+                                .tint(Theme.ink)
+                                .frame(minHeight: Theme.minTap, alignment: .leading)
+                            }
                         }
                         if cameraRestricted {
                             notice(icon: .camera, CameraAccess.restrictedText, warn: true)
@@ -103,8 +118,11 @@ struct CardPhotoFlow: View {
     }
 
     private func openCamera() async {
+        cameraDenied = false
+        cameraRestricted = false
+        cameraNote = nil
         guard DeviceCaps.cameraAvailable else {
-            cameraNote = "This device has no camera. Open WinChoice on your iPhone to take the photo."
+            cameraNote = "This device has no camera. Open \(store.brand.name) on your iPhone to take the photo."
             return
         }
         switch await CameraAccess.request() {
@@ -190,7 +208,9 @@ struct CardPhotoFlow: View {
             topBar(onCard: onCard)
             instruction(onCard: onCard)
             PhotoTapView(photo: photo, points: points, reference: onCard ? [] : cardPoints, focus: debugFocus(onCard: onCard), startZoom: debugFocus(onCard: onCard) == nil ? 1 : 5,
-                         proposed: onCard ? cardFound : windowFound)
+                         proposed: onCard ? cardFound : windowFound,
+                         zoomTarget: onCard ? cardZoomTarget : nil,
+                         zoomTargetLabel: "Zoom to card")
                 .id(onCard)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -263,13 +283,50 @@ struct CardPhotoFlow: View {
         return lead + AttributedString(rest)
     }
 
+    private var cardZoomTarget: CGPoint? {
+        guard !cardPoints.isEmpty else { return nil }
+        let n = CGFloat(cardPoints.count)
+        return CGPoint(x: cardPoints.reduce(0) { $0 + $1.x } / n, y: cardPoints.reduce(0) { $0 + $1.y } / n)
+    }
+
+    private func retakeFromPhoto() {
+        photo = nil
+        lookToken += 1
+        cardPoints = []
+        windowPoints = []
+        cardFound = false
+        windowFound = false
+        step = .intro
+    }
+
     private func statusPanel(onCard: Bool, count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Self.counter(onCard: onCard, count: count)).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(Self.counter(onCard: onCard, count: count)).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+                Spacer()
+                if onCard, count == 4, let cal = cardCalibrationAssessment {
+                    calibrationBadge(tier: cal.tier)
+                } else if !onCard, count == 4, problem == nil, let full = fullCardAssessment {
+                    calibrationBadge(tier: full.tier)
+                }
+            }
             if onCard {
-                Text(count < 4 ? "Next, tap the 4 corners of the window frame. Then we show the size."
-                     : (windowFound ? "Good. Next, check the window we found." : "Good. Next, tap the 4 corners of the window frame."))
-                    .font(.subheadline).foregroundStyle(Color.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
+                if count == 4, let cal = cardCalibrationAssessment {
+                    if let hint = cal.primaryHint {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: WCIcon.alert.symbol).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(cal.isPlausible ? Theme.tape : Color.orange)
+                            Text(hint).font(.subheadline).foregroundStyle(Color.white.opacity(0.95)).fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        Text(windowFound ? "Card locked cleanly. Next, check the window corners we found." : "Card locked cleanly. Next, tap the 4 corners of the window frame.")
+                            .font(.subheadline).foregroundStyle(Color.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text(count < 4 ? "Next, tap the 4 corners of the window frame. Then we show the size."
+                         : (windowFound ? "Good. Next, check the window we found." : "Good. Next, tap the 4 corners of the window frame."))
+                        .font(.subheadline).foregroundStyle(Color.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
+                }
             } else if count == 4 {
                 sizeLine
             } else {
@@ -282,6 +339,15 @@ struct CardPhotoFlow: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func calibrationBadge(tier: MeasurementConfidenceTier) -> some View {
+        let color: Color = tier == .high ? .green : (tier == .medium ? .white : (tier == .low ? Theme.tape : .orange))
+        return Text(tier.shortLabel)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 9).padding(.vertical, 3)
+            .background(Color.white.opacity(0.14), in: Capsule())
+    }
+
     /// "Card corner 2 of 4": the corner to tap next (the count of the ones set, plus one), then "4 corners set".
     static func counter(onCard: Bool, count: Int) -> String {
         let what = onCard ? "Card" : "Window"
@@ -291,11 +357,19 @@ struct CardPhotoFlow: View {
     /// The live size from the card, in the app's own words; a number the phone is wildly unsure of is not printed.
     @ViewBuilder private var sizeLine: some View {
         if let p = preview, p.isShowable {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(SizeFormat.pair(p.widthIn, p.heightIn, size: 24, weight: .bold, color: .white, unit: true))
                     .accessibilityLabel(SizeWording.spokenSize(widthIn: p.widthIn, heightIn: p.heightIn))
                 Text(p.needsCheck ? "\(SizeWording.plusMinus(p.uncertaintyIn ?? 1))." : "Accurate to \(SizeWording.accuracy(p.uncertaintyIn ?? 0.25)).")
                     .font(.footnote).foregroundStyle(Color.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
+                if let hint = fullCardAssessment?.primaryHint, fullCardAssessment?.needsAttention == true {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: WCIcon.alert.symbol).font(.footnote.weight(.semibold))
+                            .foregroundStyle(fullCardAssessment?.isPlausible == false ? Color.orange : Theme.tape)
+                        Text(hint).font(.footnote.weight(.medium)).foregroundStyle(Color.white.opacity(0.95)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 2)
+                }
             }
         } else if let problem = problem {
             // The server would refuse this photo: its sentence says what to change, and "Use this size" waits
@@ -304,9 +378,35 @@ struct CardPhotoFlow: View {
                 Text(problem).font(.subheadline).foregroundStyle(Color.white.opacity(0.95)).fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Text(preview?.reasons.first ?? "The size comes after we upload your photo.")
+            Text(fullCardAssessment?.primaryHint ?? preview?.reasons.first ?? "The size comes after we upload your photo.")
                 .font(.subheadline).foregroundStyle(Color.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var cardCalibrationAssessment: MeasurementAssessment? {
+        guard let photo = photo, cardPoints.count == 4 else { return nil }
+        return WindowMeasurementQuality.assessCardCalibration(
+            cardCorners: cardPoints.map(vec),
+            imageWidthPx: Double(photo.widthPx),
+            imageHeightPx: Double(photo.heightPx)
+        )
+    }
+
+    private var fullCardSize: CardSize? {
+        guard let photo = photo, problem == nil, let c = ordered else { return nil }
+        return CardSizing.size(cardCorners: c.card, windowCorners: c.window, imageWidthPx: Double(photo.widthPx), imageHeightPx: Double(photo.heightPx), focal35mm: photo.focal35mm)
+    }
+
+    private var fullCardAssessment: MeasurementAssessment? {
+        guard let photo = photo, cardPoints.count == 4, windowPoints.count == 4 else { return nil }
+        let c = ordered
+        return WindowMeasurementQuality.assessCardPhoto(
+            cardCorners: c?.card ?? cardPoints.map(vec),
+            windowCorners: c?.window ?? windowPoints.map(vec),
+            imageWidthPx: Double(photo.widthPx),
+            imageHeightPx: Double(photo.heightPx),
+            cardSize: fullCardSize
+        )
     }
 
     /// The corners as the server wants them: the card from its first long edge, the window as TL, TR, BR, BL. Nil until both are
@@ -328,41 +428,51 @@ struct CardPhotoFlow: View {
     }
 
     private var preview: WindowPreview? {
-        guard let photo = photo, problem == nil, let c = ordered,
-              let size = CardSizing.size(cardCorners: c.card, windowCorners: c.window, imageWidthPx: Double(photo.widthPx), imageHeightPx: Double(photo.heightPx), focal35mm: photo.focal35mm) else { return nil }
+        guard let size = fullCardSize else { return nil }
         return WindowPreview(widthIn: size.widthIn, heightIn: size.heightIn, uncertaintyIn: max(size.uncertaintyWidthIn, size.uncertaintyHeightIn), needsCheck: size.quality == .check, reasons: size.reasons)
     }
 
     private func vec(_ p: CGPoint) -> Vec2 { Vec2(Double(p.x), Double(p.y)) }
 
     private func buttons(onCard: Bool, count: Int) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                if onCard {
-                    photo = nil
-                    lookToken += 1
-                    cardFound = false
-                    windowFound = false
-                    step = .intro
-                } else {
-                    windowPoints = []
-                    windowFound = false
+        let canAdvanceFromCard = count == 4 && cardCalibrationAssessment?.tier != .implausible
+        return VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                Button {
+                    if onCard {
+                        retakeFromPhoto()
+                    } else {
+                        windowPoints = []
+                        windowFound = false
+                    }
+                } label: {
+                    Text(onCard ? "Retake" : "Start over").fontWeight(.semibold).frame(maxWidth: .infinity)
                 }
-            } label: {
-                Text(onCard ? "Retake" : "Start over").fontWeight(.semibold).frame(maxWidth: .infinity)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .tint(.white)
+                Button {
+                    if onCard { step = .window } else { finish() }
+                } label: {
+                    Text(onCard ? "Next: window corners" : "Use this size").fontWeight(.semibold).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(Theme.buttonFill)
+                .disabled(onCard ? !canAdvanceFromCard : (count != 4 || problem != nil))
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .tint(.white)
-            Button {
-                if onCard { step = .window } else { finish() }
-            } label: {
-                Text(onCard ? "Next: window corners" : "Use this size").fontWeight(.semibold).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            if !onCard, (problem != nil || fullCardAssessment?.needsAttention == true) {
+                HStack(spacing: 18) {
+                    Button("Adjust card") { step = .card }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.tape)
+                        .frame(minHeight: Theme.minTap)
+                    Button("Retake photo") { retakeFromPhoto() }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(minHeight: Theme.minTap)
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(Theme.buttonFill)
-            .disabled(count != 4 || (!onCard && problem != nil))
         }
         .padding(.bottom, 8)
     }
@@ -402,6 +512,48 @@ struct CardPhotoFlow: View {
         step = .card
     }
     #endif
+}
+
+/// Visual alignment guide showing where to place the bank card on the window glass.
+private struct CardPlacementDiagram: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Theme.ink, lineWidth: 2)
+                    .frame(width: 72, height: 92)
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(Theme.ink2, lineWidth: 1)
+                    .frame(width: 58, height: 78)
+                Path { p in
+                    p.move(to: CGPoint(x: 7, y: 46))
+                    p.addLine(to: CGPoint(x: 65, y: 46))
+                }
+                .stroke(Theme.ink2.opacity(0.6), lineWidth: 1)
+                BankCardGlyph(width: 24)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .strokeBorder(Theme.tape, lineWidth: 1.5)
+                    )
+                    .offset(y: 12)
+            }
+            .frame(width: 78, height: 96)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Best photo placement")
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+                Text("Flat card on the glass or inner trim, all 4 window corners inside the frame, and phone held level about 4 feet away.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 private struct CardTip: View {

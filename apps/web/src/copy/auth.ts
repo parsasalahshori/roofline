@@ -1,6 +1,7 @@
 /** Signing in, resetting a password, and the pages that email links open. */
 export const auth = {
   signInTitle: 'Sign in',
+  signInToContinue: 'Your session ended. Sign in to continue.',
   email: 'Email',
   password: 'Password',
   signIn: 'Sign in',

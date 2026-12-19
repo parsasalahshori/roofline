@@ -45,11 +45,14 @@
   visibility: hidden;
 }
 
-.topLeft {
-  position: absolute;
-  z-index: 2;
-  top: 14px;
-  left: 14px;
+.hudTop {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
   pointer-events: none;
 }
 
@@ -58,6 +61,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   padding: 6px 12px;
   border-radius: var(--r-pill);
   background: var(--raised);
@@ -83,15 +87,13 @@
   background: var(--ok);
 }
 
-/* The line colours, top right */
+/* The line colours, top right in the HUD row */
 .legend {
-  position: absolute;
-  z-index: 2;
-  top: 14px;
-  right: 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+  max-width: 100%;
   margin: 0;
   padding: 8px 12px;
   border-radius: var(--r-3);
@@ -289,13 +291,13 @@
 }
 
 /*
- * The notices (top, centred) and the measure card (bottom left) in one column over the photo: the card can only take
- * the room the notices leave, so the two never overlap. Only the boxes in it take clicks; the gap is the photo's.
+ * The HUD row (top), notices (below it), and the measure card (bottom) share one flex column over the photo:
+ * the card can only take the room the HUD and notices leave, so they can never overlap at any viewport size.
  */
 .overlay {
   position: absolute;
   z-index: 3;
-  inset: 56px 14px 30px;
+  inset: 14px 14px 30px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -305,6 +307,10 @@
 
 .overlay > * {
   pointer-events: auto;
+}
+
+.overlay > .hudTop {
+  pointer-events: none;
 }
 
 .overlaySpacer {
@@ -340,17 +346,18 @@
   font-size: 13px;
 }
 
-/* Narrow: the legend moves under the imagery chip and wraps; the credits fold into a round "i" in the top corner (it opens them) */
+/* Narrow: leave room at top-right for the Credits "i" toggle; HUD items wrap cleanly above notices */
 @container (max-width: 640px) {
-  .legend {
-    top: 52px;
-    left: 14px;
-    right: auto;
-    flex-wrap: wrap;
+  .hudTop {
+    padding-right: 46px;
+  }
+
+  .chip {
+    white-space: normal;
   }
 
   .overlay {
-    inset-block-end: 14px;
+    inset: 10px 10px 14px;
   }
 
   .scaleNorth {

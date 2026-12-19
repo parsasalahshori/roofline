@@ -221,6 +221,18 @@
   width: 100%;
 }
 
+.outlineActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.undoRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .send {
   width: 100%;
   gap: 8px;

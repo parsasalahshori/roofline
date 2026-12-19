@@ -7,7 +7,7 @@
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- What the app sends to the roofing company's own server, linked to the homeowner's request, for the app's function only. -->
+	<!-- What the app sends to the window company's own server, linked to the homeowner's request, for the app's function only. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>

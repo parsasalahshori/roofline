@@ -200,7 +200,10 @@ export function RecordingPanel({ call }: { call: CallView }) {
       {failed ? (
         <p className={styles.failed} role="alert">
           <Icon name="alert" size={16} />
-          {copy.recordingFailed}
+          <span>{copy.recordingFailed}</span>
+          <Button variant="ghost" size="sm" onClick={toggle}>
+            {copy.recordingRetry}
+          </Button>
         </p>
       ) : null}
     </Panel>

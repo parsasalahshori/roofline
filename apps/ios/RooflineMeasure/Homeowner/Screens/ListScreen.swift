@@ -28,7 +28,7 @@ struct ListScreen: View {
                 ForEach(WindowGroups.group(rows, roomOrder: store.rooms)) { group in
                     Section {
                         ForEach(group.rows) { row in
-                            WindowListRow(row: row, action: { actionRow = row }, retry: { Task { await store.retry(row.id) } })
+                            WindowListRow(row: row, action: { actionRow = row }, retry: { Task { await store.retry(row.id) } }, remeasure: { Task { await store.measureAgain(row) } })
                                 .listRowBackground(rowBackground(highlighted: row.id == store.justSavedId))
                                 .animation(.easeOut(duration: 0.4), value: store.justSavedId)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -40,9 +40,17 @@ struct ListScreen: View {
                                     Button {
                                         Task { await store.measureAgain(row) }
                                     } label: {
-                                        Label("Measure again", systemImage: WCIcon.refresh.symbol)
+                                        Label("Re-measure", systemImage: WCIcon.refresh.symbol)
                                     }
                                     .tint(Color(.systemGray))
+                                }
+                                .contextMenu {
+                                    Button { Task { await store.measureAgain(row) } } label: {
+                                        Label("Re-measure", systemImage: WCIcon.refresh.symbol)
+                                    }
+                                    Button(role: .destructive) { Task { await store.removeWindow(row.id) } } label: {
+                                        Label("Remove", systemImage: "trash")
+                                    }
                                 }
                         }
                         AddRow(title: "Add a window in \(group.room)") { store.measure(room: group.room) }
@@ -58,6 +66,9 @@ struct ListScreen: View {
             if store.heldCount > 0 { Section { heldNote } }
             Section {
                 missRow
+                if rows.isEmpty {
+                    AddRow(title: "Measure a window") { addRoom() }
+                }
             } header: {
                 if rows.isEmpty { JourneyHeader { JourneyLead("Sizes are the inside of each frame, in inches.") } }
             }
@@ -65,7 +76,10 @@ struct ListScreen: View {
         }
         .listStyle(.insetGrouped)
         .hiNav(title: rows.isEmpty ? "No windows yet" : "\(rows.count) window\(rows.count == 1 ? "" : "s") measured", display: .large) {
-            NavTextButton(title: "Add") { addRoom() }
+            HStack(spacing: 4) {
+                if !rows.isEmpty { WindowScheduleExportMenu() }
+                NavTextButton(title: "Add") { addRoom() }
+            }
         }
         .wcFooter {
             WCPrimaryButton(title: footerTitle, icon: .arrow, isEnabled: !rows.isEmpty) {
@@ -73,7 +87,7 @@ struct ListScreen: View {
             }
         }
         .confirmationDialog(actionRow.map { "\($0.title) · \($0.sizeTextWithUnit)" } ?? "", isPresented: Binding(get: { actionRow != nil }, set: { if !$0 { actionRow = nil } }), titleVisibility: .visible, presenting: actionRow) { row in
-            Button("Measure again") { Task { await store.measureAgain(row) } }
+            Button("Re-measure") { Task { await store.measureAgain(row) } }
             Button("Remove this window", role: .destructive) { Task { await store.removeWindow(row.id) } }
             Button("Cancel", role: .cancel) {}
         } message: { row in
@@ -119,7 +133,7 @@ struct ListScreen: View {
     /// Windows wait on the phone for their style: said plainly, only while there are any.
     private var heldNote: some View {
         Label {
-            Text("Saved on this phone. They're sent to WinChoice when you pick styles.")
+            Text("Saved on this phone. They're sent to \(store.brand.name) when you pick styles.")
                 .font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: WCIcon.lock.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(Theme.ink2)
@@ -129,13 +143,29 @@ struct ListScreen: View {
 
     @ViewBuilder private var sendingNote: some View {
         if let first = store.failedItems.first {
-            Label {
-                Text(first.lastError ?? "A window could not be sent.")
-                    .font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: WCIcon.alert.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(Theme.warnText)
+            VStack(alignment: .leading, spacing: 8) {
+                Label {
+                    Text(first.lastError ?? "A window could not be sent.")
+                        .font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: WCIcon.alert.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(Theme.warnText)
+                }
+                .accessibilityElement(children: .combine)
+                if store.failedItems.count > 1 {
+                    Button {
+                        Task {
+                            for item in store.failedItems { await store.retry(item.id) }
+                        }
+                    } label: {
+                        Label("Retry all", systemImage: WCIcon.refresh.symbol)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .tint(Theme.ink)
+                    .frame(minHeight: Theme.minTap, alignment: .leading)
+                    .accessibilityLabel("Retry sending all failed windows")
+                }
             }
-            .accessibilityElement(children: .combine)
         } else if let held = store.heldBackNote {
             // The server asked the phone to wait: its sentence, calmly. They go by themselves when the wait is over.
             Label {
@@ -146,12 +176,26 @@ struct ListScreen: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text(store.offline ? "Saved on this phone. They send when you're back online." : "Sending \(store.sendingCount) window\(store.sendingCount == 1 ? "" : "s")…")
-                    .font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(store.offline ? "Saved on this phone. They send when you're back online." : "Sending \(store.sendingCount) window\(store.sendingCount == 1 ? "" : "s")…")
+                        .font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                if store.offline {
+                    Button {
+                        Task { await store.syncWindows() }
+                    } label: {
+                        Label("Try again", systemImage: WCIcon.refresh.symbol)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+                    .tint(Theme.ink)
+                    .frame(minHeight: Theme.minTap, alignment: .leading)
+                    .accessibilityLabel("Retry sending windows")
+                }
             }
-            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -199,6 +243,8 @@ struct WindowListRow: View {
     let action: () -> Void
     /// "Retry" under a window that could not be sent; nil where a row has no way to send it again (the status screen).
     var retry: (() -> Void)?
+    /// Optional one-tap re-measure action (used by accessibility & swipe/context menus).
+    var remeasure: (() -> Void)? = nil
 
     private var large: Bool { typeSize.isAccessibilitySize }
 
@@ -244,11 +290,11 @@ struct WindowListRow: View {
                         Text(line).font(.footnote).foregroundStyle(Theme.ink2).lineLimit(nil)
                     }
                     // With large text the size goes under the name instead of beside it
-                    if large { sizeView }
+                    if large { trailingMeta }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
-                if !large { sizeView }
+                if !large { trailingMeta }
             }
             .padding(.vertical, 6)
             .frame(minHeight: Theme.minTap)
@@ -256,9 +302,13 @@ struct WindowListRow: View {
         }
         .buttonStyle(.borderless)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Window \(row.number), \(row.title). \(row.spokenSize). \(statusWords)\(row.spokenWindowSize.map { ". \($0)" } ?? "")\(row.standardSizeLine.map { ". \($0)" } ?? "")")
-        .accessibilityHint("Opens options for this window")
+        .accessibilityLabel("Window \(row.number), \(row.title). \(row.spokenSize). \(statusWords)\(row.hasSize ? ". \(row.confidenceTier.label)" : "")\(row.spokenWindowSize.map { ". \($0)" } ?? "")\(row.standardSizeLine.map { ". \($0)" } ?? "")")
+        .accessibilityHint("Opens options to re-measure or remove this window")
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Re-measure") {
+            if let remeasure { remeasure() } else { action() }
+        }
+        .accessibilityAction(named: "Edit") { action() }
     }
 
     /// Under a failed window, in line with its name: a large bordered button (the same as "I have more"), so the target is over 44 pt.
@@ -276,6 +326,20 @@ struct WindowListRow: View {
         .padding(.bottom, 8)
         .accessibilityLabel("Retry sending window \(row.number)")
         .accessibilityIdentifier("retry-window-\(row.number)")
+    }
+
+    private var isFailedSend: Bool {
+        if case .failed = row.send { return true }
+        return false
+    }
+
+    private var trailingMeta: some View {
+        VStack(alignment: large ? .leading : .trailing, spacing: 4) {
+            sizeView
+            if row.hasSize && !isFailedSend {
+                WCTag(text: row.confidenceTier.shortLabel, kind: confidenceTagKind(row.confidenceTier))
+            }
+        }
     }
 
     @ViewBuilder private var sizeView: some View {
@@ -310,7 +374,19 @@ struct WindowListRow: View {
             }
             .accessibilityHint(m)
         default:
-            Text(row.methodLine).font(.subheadline).foregroundStyle(Theme.ink2).lineLimit(nil)
+            Text(row.methodLine)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink2)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func confidenceTagKind(_ tier: MeasurementConfidenceTier) -> WCTag.Kind {
+        switch tier {
+        case .high: return .ok
+        case .medium: return .plain
+        case .low, .implausible: return .warn
         }
     }
 }

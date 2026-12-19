@@ -81,11 +81,19 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
 }
 
 
+/// Outcome of a one-shot location lookup, preserving permission state for user recovery.
+enum LocationLookupResult: Equatable {
+    case success(AddressPlace)
+    case denied
+    case restricted
+    case unavailable
+}
+
 /// "Use my location": one location fix, turned into an address (CoreLocation, when in use; the plist says why).
 @MainActor
 final class LocationAddress: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private var continuation: CheckedContinuation<AddressPlace?, Never>?
+    private var continuation: CheckedContinuation<LocationLookupResult, Never>?
 
     override init() {
         super.init()
@@ -94,18 +102,24 @@ final class LocationAddress: NSObject, CLLocationManagerDelegate {
     }
 
     func find() async -> AddressPlace? {
-        await withCheckedContinuation { (c: CheckedContinuation<AddressPlace?, Never>) in
+        if case .success(let place) = await findResult() { return place }
+        return nil
+    }
+
+    func findResult() async -> LocationLookupResult {
+        await withCheckedContinuation { (c: CheckedContinuation<LocationLookupResult, Never>) in
             continuation = c
             switch manager.authorizationStatus {
             case .notDetermined: manager.requestWhenInUseAuthorization()
-            case .denied, .restricted: finish(nil)
+            case .denied: finish(.denied)
+            case .restricted: finish(.restricted)
             default: manager.requestLocation()
             }
         }
     }
 
-    private func finish(_ place: AddressPlace?) {
-        continuation?.resume(returning: place)
+    private func finish(_ result: LocationLookupResult) {
+        continuation?.resume(returning: result)
         continuation = nil
     }
 
@@ -113,7 +127,18 @@ final class LocationAddress: NSObject, CLLocationManagerDelegate {
         let status = manager.authorizationStatus
         Task { @MainActor in
             guard self.continuation != nil else { return }
-            if status == .authorizedWhenInUse || status == .authorizedAlways { manager.requestLocation() } else if status != .notDetermined { self.finish(nil) }
+            switch status {
+            case .authorizedWhenInUse, .authorizedAlways:
+                manager.requestLocation()
+            case .denied:
+                self.finish(.denied)
+            case .restricted:
+                self.finish(.restricted)
+            case .notDetermined:
+                break
+            @unknown default:
+                self.finish(.unavailable)
+            }
         }
     }
 
@@ -122,13 +147,13 @@ final class LocationAddress: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             let marks = try? await CLGeocoder().reverseGeocodeLocation(loc)
             guard let pm = marks?.first, let street = [pm.subThoroughfare, pm.thoroughfare].compactMap({ $0 }).joined(separator: " ") as String?, !street.isEmpty,
-                  let city = pm.locality, let state = pm.administrativeArea else { self.finish(nil); return }
+                  let city = pm.locality, let state = pm.administrativeArea else { self.finish(.unavailable); return }
             let region = [city + ",", state, pm.postalCode].compactMap { $0 }.joined(separator: " ")
-            self.finish(AddressPlace(title: street, subtitle: "\(city), \(state)", coordinate: loc.coordinate, regionLine: region))
+            self.finish(.success(AddressPlace(title: street, subtitle: "\(city), \(state)", coordinate: loc.coordinate, regionLine: region)))
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.finish(nil) }
+        Task { @MainActor in self.finish(.unavailable) }
     }
 }

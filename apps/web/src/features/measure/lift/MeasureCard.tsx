@@ -139,6 +139,15 @@ function Sections({ model, quote, locked, editing }: { model: RoofModel; quote: 
  * open, it is at most 45% of the photo's height and scrolls inside, its numbers fold to one line, and the Adjust
  * toggle keeps its place at the bottom (the card grows upwards), with Done at the end of the controls.
  */
+export function sourceKindOf(m: MeasurementView): keyof typeof liftMeasure.sourceChips {
+  if (m.kind === 'exact') return 'exact';
+  if (m.drawMode || !m.outline?.[0]?.length) return 'draw';
+  if (m.roof3d?.lidarEdges?.applied === true || m.roof3d?.lidarFusion?.applied === true) return 'lidar';
+  if (m.roof3d != null) return 'solar3d';
+  if (m.pitchSource === 'solar') return 'solar';
+  return 'footprint';
+}
+
 export function MeasureCard({
   m,
   numbers,
@@ -177,6 +186,11 @@ export function MeasureCard({
   const pitchKnown = !scanning || scan.progress >= 0.55;
   const open = editing && panels !== null && !scanning;
   const reviewing = review?.active === true && !scanning;
+  const sourceKind = sourceKindOf(m);
+  const reasons = m.needsReview?.reasons ?? [];
+  const hasReview = reasons.length > 0;
+  const onlyEdgeVerify = reasons.length === 1 && reasons[0] === 'edges-unverified';
+  const hasOtherReview = reasons.some((r) => r !== 'edges-unverified');
   const title = scanning
     ? stage === 'tracing'
       ? liftMeasure.stage.tracing(scan.facets)
@@ -202,6 +216,7 @@ export function MeasureCard({
         title={title}
         scanning={scanning}
         elapsedMs={scan.elapsedMs}
+        progress={scan.progress}
         measuredInMs={m.kind !== 'exact' && scan.totalMs > 0 && !m.locked ? scan.totalMs : null}
         onRemeasure={!m.locked && m.kind !== 'exact' ? scan.restart : undefined}
       />
@@ -238,15 +253,37 @@ export function MeasureCard({
             {legal.solarPitchAttribution}
           </p>
         ) : null}
-        {m.needsReview != null && m.kind !== 'exact' && !scanning && !reviewing ? (
-          <div className={styles.note} data-tone="review" role="status">
-            <strong>{liftMeasure.needsReview}</strong>
-            {m.needsReview.reasons.map((r) => (
-              <span key={r} className={styles.reason}>
-                {liftMeasure.reviewReason[r]}
-              </span>
-            ))}
-          </div>
+        {hasReview && m.kind !== 'exact' && !scanning && !reviewing ? (
+          onlyEdgeVerify ? (
+            <details className={styles.note} data-tone="edge-verify" data-fatigue="low">
+              <summary className={styles.verifySummary}>
+                <span>{liftMeasure.edgesVerifySummary}</span>
+                {!locked && panels !== null ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={styles.verifyAction}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onEdit(true);
+                    }}
+                  >
+                    {liftMeasure.verifyEdgesAction}
+                  </Button>
+                ) : null}
+              </summary>
+              <span className={styles.reason}>{liftMeasure.reviewReason['edges-unverified']}</span>
+            </details>
+          ) : (
+            <div className={styles.note} data-tone="review" role="status">
+              <strong>{liftMeasure.needsReview}</strong>
+              {reasons.map((r) => (
+                <span key={r} className={styles.reason}>
+                  {liftMeasure.reviewReason[r]}
+                </span>
+              ))}
+            </div>
+          )
         ) : null}
         {edgeCue !== null && m.kind !== 'exact' && !scanning && !reviewing ? (
           <p className={styles.note} data-tone="edge-cue">
@@ -311,7 +348,24 @@ export function MeasureCard({
               {reviewing ? roofReview.doneReviewing : roofReview.review}
             </Button>
           ) : null}
-          <Tag data-kind={m.kind}>{m.kind === 'exact' ? measure.exactLabel : measure.estimateLabel}</Tag>
+          <div className={styles.footTags}>
+            <Tag tone={sourceKind === 'exact' ? 'ok' : sourceKind === 'lidar' || sourceKind === 'solar3d' ? 'info' : 'neutral'} data-source-chip={sourceKind}>
+              {liftMeasure.sourceChips[sourceKind]}
+            </Tag>
+            {m.kind !== 'exact' && sourceKind !== 'draw' ? (
+              <Tag
+                tone={hasOtherReview ? 'warn' : onlyEdgeVerify ? 'neutral' : 'ok'}
+                data-confidence-chip={hasOtherReview ? 'review' : onlyEdgeVerify ? 'check' : 'verified'}
+              >
+                {hasOtherReview
+                  ? liftMeasure.confidenceTag.needsReview
+                  : onlyEdgeVerify
+                    ? liftMeasure.confidenceTag.checkEdges
+                    : liftMeasure.confidenceTag.verified}
+              </Tag>
+            ) : null}
+            <Tag data-kind={m.kind}>{m.kind === 'exact' ? measure.exactLabel : measure.estimateLabel}</Tag>
+          </div>
         </div>
       ) : null}
     </section>

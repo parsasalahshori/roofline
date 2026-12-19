@@ -33,6 +33,7 @@ export function TapPhoto({
   locked = [],
   cornerLabel,
   areaLabel,
+  onImageError,
 }: {
   src: string;
   width: number;
@@ -50,6 +51,7 @@ export function TapPhoto({
   locked?: readonly Pt[];
   cornerLabel: (i: number) => string;
   areaLabel: string;
+  onImageError?: () => void;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ i: number; x: number; y: number; fw: number; fh: number } | null>(null);
@@ -157,7 +159,7 @@ export function TapPhoto({
           className={styles.tapInner}
           style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%`, left: `${-(x0 / vw) * 100}%`, top: `${-(y0 / vh) * 100}%` }}
         >
-          <img className={pm.photo} src={src} alt="" draggable={false} />
+          <img className={pm.photo} src={src} alt="" draggable={false} onError={onImageError} />
           <svg className={pm.quads} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
             {locked.length >= 3 ? <polygon className={pm.paper} points={poly(locked)} vectorEffect="non-scaling-stroke" /> : null}
             {points.length >= 2 ? <polygon className={kind === 'card' ? pm.paper : pm.window} points={poly(points)} vectorEffect="non-scaling-stroke" /> : null}

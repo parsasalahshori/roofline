@@ -8,7 +8,7 @@ import { createQueryClient, Providers } from '../src/app/providers.tsx';
 import { createAppRouter } from '../src/app/router.tsx';
 import { job } from '../src/copy/job.ts';
 import { proposals } from '../src/copy/proposals.ts';
-import { ACCOUNT, SHELL_ROUTES, stubApi } from './helpers.tsx';
+import { ACCOUNT, proposalListRoutes, SHELL_ROUTES, stubApi } from './helpers.tsx';
 
 vi.mock('../src/shell/useIsPhone.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/shell/useIsPhone.ts')>()),
@@ -24,8 +24,12 @@ vi.mock('../src/features/timeline/Timeline.tsx', async () => {
 });
 
 let api: ReturnType<typeof stubApi>;
+let activeQueryClient: ReturnType<typeof createQueryClient> | undefined;
 
-afterEach(() => {
+afterEach(async () => {
+  await activeQueryClient?.cancelQueries();
+  activeQueryClient?.clear();
+  activeQueryClient = undefined;
   cleanup();
   vi.unstubAllGlobals();
   expect(api?.unexpected ?? []).toEqual([]);
@@ -83,6 +87,7 @@ function renderJob(list: ProposalView[], overrides: Record<string, () => { body?
   });
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false } });
+  activeQueryClient = queryClient;
   const router = createAppRouter({ initialEntries: ['/jobs/j1'] });
   render(
     <Providers client={queryClient}>
@@ -115,9 +120,9 @@ describe('job proposals', () => {
   it("New proposal measures the job's home", async () => {
     const { router, user } = renderJob(LIST, {
       'POST /api/measurements': () => ({ body: { id: 'm7' } }),
-      // The measure window opens and reads the measurement; answered so the test does not race the cleanup
+      // The measure window opens and reads the measurement and requests list; answered so the test does not race the cleanup
       'GET /api/measurements/m7': () => ({ status: 404, body: { error: 'Not found.' } }),
-      'GET /api/proposals?status=draft': () => ({ body: { proposals: [], total: 0 } }),
+      ...proposalListRoutes([]),
     });
     await screen.findByRole('link', { name: /P-1001/ });
     await user.click(screen.getByRole('button', { name: job.newProposal }));

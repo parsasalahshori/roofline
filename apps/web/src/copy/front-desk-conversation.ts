@@ -32,6 +32,7 @@ export const conversationCopy = {
   listen: 'Listen',
   pause: 'Pause',
   recordingFailed: 'We could not load the recording.',
+  recordingRetry: 'Try again',
   audioLabel: 'Call recording',
   seekLabel: 'Move through the recording',
   waveformLabel: 'Sound of the call',

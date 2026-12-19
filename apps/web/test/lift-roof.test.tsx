@@ -5,7 +5,7 @@ import { legal } from '../src/copy/legal.ts';
 import { liftMeasure, liftProposal } from '../src/copy/liftMeasure.ts';
 import { measure } from '../src/copy/measure.ts';
 import { parseCaptureDate } from '../src/features/measure/lift/aerial.ts';
-import { cardCells, cardNumbers, MeasureCard } from '../src/features/measure/lift/MeasureCard.tsx';
+import { cardCells, cardNumbers, MeasureCard, sourceKindOf } from '../src/features/measure/lift/MeasureCard.tsx';
 import { panelLines, squaresFor, wholeDollars } from '../src/features/measure/lift/proposalLines.ts';
 import { ProposalPanel } from '../src/features/measure/lift/ProposalPanel.tsx';
 import { facetLetter, facetsData, lineKinds, linesData, readRoof } from '../src/features/measure/lift/roofModel.ts';
@@ -489,5 +489,51 @@ describe('unverified outline edges (dashed, with a one-line cue)', () => {
     expect(visibility.get(EDGE_CUE_LAYERS[1])).toBe('none');
     // A map going away never throws.
     expect(() => setEdgeCue({ getSource: () => { throw new Error('gone'); } } as never, hidden, true)).not.toThrow();
+  });
+});
+
+describe('M2 MeasureCard scan stages, source chips & low-fatigue edge review', () => {
+  afterEach(cleanup);
+
+  it('derives sourceKindOf accurately across exact, draw, lidar, solar3d, solar, and footprint', () => {
+    expect(sourceKindOf(view({ kind: 'exact' }))).toBe('exact');
+    expect(sourceKindOf(view({ drawMode: true }))).toBe('draw');
+    expect(sourceKindOf(view({ pitchSource: 'solar' }))).toBe('solar');
+    expect(sourceKindOf(view({ pitchSource: 'default', outline: [ring] }))).toBe('footprint');
+    const solar3dOnly = { version: 1 as const, outline: ring, faces: [], lines: [], pixelSizeM: 0.1, imageryQuality: 'HIGH', imageryDate: null };
+    expect(sourceKindOf(view({ roof3d: solar3dOnly }))).toBe('solar3d');
+    expect(sourceKindOf(view({ roof3d: { ...solar3dOnly, lidarEdges: { applied: true, moved: [], areaChangeSqFt: 10, reason: 'tree' } } }))).toBe('lidar');
+  });
+
+  it('renders scan stage progress bars while scanning and reduces alert fatigue for edges-unverified', () => {
+    const numbers = cardNumbers(view(), view().estimate, gableRoof(ring as [number, number][]), null);
+    const { rerender, container } = render(
+      <MeasureCard m={view()} numbers={numbers} scan={scanAt('scanning', 0.4)} outlineOnly={false} editing={false} onEdit={() => undefined} panels={null} />,
+    );
+    expect(container.querySelector('[data-scan-stages]')).not.toBeNull();
+    expect(container.querySelector('[data-stage="finding"][data-state="done"]')).not.toBeNull();
+    expect(container.querySelector('[data-stage="tracing"][data-state="now"]')).not.toBeNull();
+
+    let edited = false;
+    rerender(
+      <MeasureCard
+        m={view({ needsReview: { reasons: ['edges-unverified'] } })}
+        numbers={numbers}
+        scan={scanAt('done', 1)}
+        outlineOnly={false}
+        editing={false}
+        onEdit={(next) => {
+          edited = next;
+        }}
+        panels={<div>controls</div>}
+      />,
+    );
+    expect(screen.getByText(liftMeasure.sourceChips.footprint)).toBeInTheDocument();
+    expect(screen.getByText(liftMeasure.confidenceTag.checkEdges)).toBeInTheDocument();
+    const lowFatigue = container.querySelector('details[data-fatigue="low"]');
+    expect(lowFatigue).not.toBeNull();
+    expect(screen.getByText(liftMeasure.edgesVerifySummary)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: liftMeasure.verifyEdgesAction }));
+    expect(edited).toBe(true);
   });
 });

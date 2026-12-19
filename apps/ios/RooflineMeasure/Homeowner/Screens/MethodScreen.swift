@@ -16,24 +16,30 @@ struct MethodScreen: View {
     var body: some View {
         List {
             Section {
-                // Apple's room scan first on a phone with a depth sensor: the quickest way, one wall or the whole room
+                // Apple's room scan first on a phone with a depth sensor; on non-depth iPhones, bank card photo is recommended first.
                 if store.capabilities.roomScan {
                     MethodRow(method: .roomCloseups, selected: store.method == .roomCloseups) { store.method = .roomCloseups }
                     MethodRow(method: .quickScan, selected: store.method == .quickScan) { store.method = .quickScan }
                     MethodRow(method: .roomScan, selected: store.method == .roomScan) { store.method = .roomScan }
-                }
-                MethodRow(method: .corners, selected: store.method == .corners) { store.method = .corners }
-                if !store.capabilities.roomScan {
+                    MethodRow(method: .corners, selected: store.method == .corners) { store.method = .corners }
+                    MethodRow(method: .card, selected: store.method == .card) { store.method = .card }
+                } else {
+                    MethodRow(method: .card, selected: store.method == .card) { store.method = .card }
+                    MethodRow(method: .corners, selected: store.method == .corners) { store.method = .corners }
                     MethodRow(method: .roomScan, selected: store.method == .roomScan) { store.method = .roomScan }
                 }
-                MethodRow(method: .card, selected: store.method == .card) { store.method = .card }
             } header: {
                 HiListHeading(title: "How do you want to measure?", subtitle: store.capabilities.methodsSentence)
+            } footer: {
+                if !store.capabilities.depthSensor && store.capabilities.methodCount > 0 {
+                    Text("No depth sensor is needed: hold a bank card flat against the glass or inner trim, stand straight in front of the window, and take one level photo.")
+                        .foregroundStyle(Theme.ink2)
+                }
             }
             if store.capabilities.methodCount == 0 {
                 Section {
                     Label {
-                        Text("Measuring needs an iPhone with a camera. Your request is saved. Open WinChoice on your iPhone to measure.").font(.subheadline).foregroundStyle(Theme.ink)
+                        Text("Measuring needs an iPhone with a camera. Your request is saved. Open \(store.brand.name) on your iPhone to measure.").font(.subheadline).foregroundStyle(Theme.ink)
                     } icon: {
                         Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warn)
                     }

@@ -31,18 +31,48 @@ const CALENDAR_MESSAGES = {
 
 /** A sign-in state is good for ten minutes; the used-state record lives as long as the state could still be read. */
 const STATE_TTL_MS = 10 * 60 * 1000;
+export const MAX_USED_STATES = 10_000;
 
 /**
- * States already spent by a callback, keyed by the state string, valued by their expiry in ms.
+ * Bounded OAuth state replay cache, keyed by the state string, valued by expiry in ms.
  * A replayed state is refused even though its signature still checks out.
  */
-const usedStates = new Map<string, number>();
+export class BoundedStateCache {
+  private readonly entries = new Map<string, number>();
 
-function pruneUsedStates(nowMs: number): void {
-  for (const [state, expiresAt] of usedStates) {
-    if (expiresAt < nowMs) usedStates.delete(state);
+  constructor(private readonly maxEntries: number = MAX_USED_STATES) {}
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  has(state: string): boolean {
+    return this.entries.has(state);
+  }
+
+  prune(nowMs: number): void {
+    for (const [state, expiresAt] of this.entries) {
+      if (expiresAt < nowMs) this.entries.delete(state);
+    }
+  }
+
+  add(state: string, expiresAtMs: number, nowMs: number): void {
+    this.prune(nowMs);
+    this.entries.delete(state);
+    while (this.entries.size >= this.maxEntries) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+    this.entries.set(state, expiresAtMs);
+  }
+
+  clear(): void {
+    this.entries.clear();
   }
 }
+
+const usedStates = new BoundedStateCache();
 
 const CalendarPatchBody = z.object({
   calendarId: z
@@ -165,7 +195,7 @@ export function calendarConnectRoutes(deps: AppDeps): Router {
       return;
     }
 
-    pruneUsedStates(now.getTime());
+    usedStates.prune(now.getTime());
     const claims = state === '' ? null : readOAuthState(state, config.ENCRYPTION_KEY, now);
     if (
       claims === null ||
@@ -178,7 +208,7 @@ export function calendarConnectRoutes(deps: AppDeps): Router {
       return;
     }
     // Spent before the provider is asked anything, so a replay is refused even if the exchange fails.
-    usedStates.set(state, now.getTime() + STATE_TTL_MS);
+    usedStates.add(state, now.getTime() + STATE_TTL_MS, now.getTime());
 
     const error = req.query.error;
     if (error === 'access_denied') {

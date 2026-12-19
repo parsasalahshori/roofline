@@ -86,6 +86,11 @@ struct PhotoTapView: View {
     var gain: CGFloat = PhotoTapView.dragGain
     /// Markers from this index on are the middles of the window's sides (small squares, not numbered dots).
     var sideHandlesFrom: Int = .max
+    /// Called with the active handle index while dragging, and nil when the finger lifts.
+    var onDraggingChange: ((Int?) -> Void)? = nil
+    /// Optional photo point to zoom toward when the user taps the quick-zoom button (e.g., detected card center).
+    var zoomTarget: CGPoint? = nil
+    var zoomTargetLabel: String = "Zoom in"
     /// VoiceOver's description of the picture, when the markers are not the usual corners to place.
     var voiceOver: String?
 
@@ -224,7 +229,10 @@ struct PhotoTapView: View {
                 }
                 if let t = touch, !t.pinched, t.dot != nil || !t.moved {
                     let target = t.dot.flatMap { points.indices.contains($0) ? points[$0] : nil } ?? place.toPhoto(t.location)
-                    Magnifier(image: crop(around: target, scale: place.scale))
+                    let loupeLabel: String? = t.dot.map { i in
+                        i >= sideHandlesFrom ? "Side edge · 4×" : "Corner \(i + 1) · 4×"
+                    }
+                    Magnifier(image: crop(around: target, scale: place.scale), label: loupeLabel, accent: t.dot != nil)
                         .position(loupePosition(for: t.location, in: view))
                         .allowsHitTesting(false)
                 }
@@ -242,11 +250,29 @@ struct PhotoTapView: View {
                             pan = .zero
                         }
                     } label: {
-                        Label("Show all", systemImage: "arrow.down.right.and.arrow.up.left").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                        Label(String(format: "%.1f× · Show all", zoom), systemImage: "arrow.down.right.and.arrow.up.left")
+                            .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
                             .padding(.horizontal, 12).frame(minHeight: Theme.minTap)
                             .hudCapsule()
                     }
                     .padding(8)
+                    .accessibilityLabel("Show full photo")
+                } else if let target = zoomTarget {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                            let targetZoom: CGFloat = 3.5
+                            zoom = targetZoom
+                            let s = fitScale(view) * targetZoom
+                            pan = clamp(CGSize(width: (photoSize.width / 2 - target.x) * s, height: (photoSize.height / 2 - target.y) * s), zoom: targetZoom, view: view)
+                        }
+                    } label: {
+                        Label(zoomTargetLabel, systemImage: "plus.magnifyingglass")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 12).frame(minHeight: Theme.minTap)
+                            .hudCapsule()
+                    }
+                    .padding(8)
+                    .accessibilityLabel(zoomTargetLabel)
                 }
             }
             .onAppear { start(view) }
@@ -273,11 +299,14 @@ struct PhotoTapView: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { v in
                 let place = self.place(view)
+                let isNewTouch = touch == nil
                 var t = touch ?? begin(at: v.startLocation, place)
+                if isNewTouch, let dot = t.dot { onDraggingChange?(dot) }
                 t.location = v.location
                 if pinch != nil {
                     t.pinched = true
                     touch = t
+                    onDraggingChange?(nil)
                     return
                 }
                 if hypot(v.translation.width, v.translation.height) > 8 { t.moved = true }
@@ -293,7 +322,10 @@ struct PhotoTapView: View {
             }
             .onEnded { v in
                 let place = self.place(view)
-                defer { touch = nil }
+                defer {
+                    touch = nil
+                    onDraggingChange?(nil)
+                }
                 guard let t = touch, !t.pinched else { return }
                 if let i = t.dot {
                     // Let go near a corner of the frame in the picture: onto it, when the picture is clear about where it is
@@ -344,11 +376,11 @@ struct PhotoTapView: View {
         return q.map { CGPoint(x: $0.x, y: $0.y) }
     }
 
-    /// The magnifier sits above the finger (below it near the top edge), kept on screen.
+    /// The magnifier sits well above the finger (below it near the top edge), kept on screen so fingers never obscure the corner.
     private func loupePosition(for t: CGPoint, in size: CGSize) -> CGPoint {
-        let x = min(max(t.x, 80), size.width - 80)
-        let above = t.y - 120
-        return CGPoint(x: x, y: above > 90 ? above : min(t.y + 120, size.height - 90))
+        let x = min(max(t.x, 84), size.width - 84)
+        let above = t.y - 134
+        return CGPoint(x: x, y: above > 92 ? above : min(t.y + 134, size.height - 92))
     }
 
     /// 4x: a square of what is on screen around the point, a quarter of the magnifier's width, drawn at the magnifier's size.
@@ -395,6 +427,8 @@ private struct Marker: View {
                 }
             }
         }
+        .frame(width: Theme.minTap, height: Theme.minTap)
+        .contentShape(Circle())
         .scaleEffect(active ? 1.3 : 1)
         .accessibilityHidden(true)
     }

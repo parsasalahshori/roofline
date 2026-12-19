@@ -29,6 +29,10 @@ export type RoofSession = {
   finishDrawing: () => void;
   clearDrawing: () => void;
   redraw: () => void;
+  undoOutline?: () => void;
+  redoOutline?: () => void;
+  canUndoOutline?: boolean;
+  canRedoOutline?: boolean;
 };
 
 /**

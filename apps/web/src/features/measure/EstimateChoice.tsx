@@ -16,7 +16,7 @@ const OPTIONS: { value: PriceChoice; label: string; note: string }[] = [
 export function EstimateChoice({ choice, onChoose, disabled = false }: { choice: PriceChoice; onChoose: (next: PriceChoice) => void; disabled?: boolean }) {
   // The exact report is bought from EagleView: say before the click when it is not connected
   const eagleview = useConnection('eagleview');
-  const exactOff = eagleview !== undefined && eagleview.state !== 'connected';
+  const exactOff = eagleview !== undefined && (eagleview.mode === 'off' || (eagleview.mode === 'real' && eagleview.state !== 'connected'));
   return (
     <section className={styles.root} aria-labelledby="measure-choice">
       <h2 id="measure-choice" className={styles.title}>

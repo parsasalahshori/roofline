@@ -25,29 +25,87 @@ struct ReadyScreen: View {
                             ProgressView()
                             Text("Saving your choices…").font(.subheadline).foregroundStyle(Theme.ink2)
                         }
+                    } else if store.loadingQuote && store.quote == nil {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("Updating your estimate…").font(.subheadline).foregroundStyle(Theme.ink2)
+                        }
                     }
                 }
                 .padding(.vertical, 6)
                 .accessibilityElement(children: .combine)
             }
+            if store.offline {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label {
+                            Text("You're offline. We couldn't refresh your estimate, but your windows are saved.")
+                                .font(.subheadline).foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: WCIcon.alert.symbol).foregroundStyle(Theme.warnText)
+                        }
+                        Button {
+                            Task { await store.prepareQuote() }
+                        } label: {
+                            Label("Try again", systemImage: WCIcon.refresh.symbol)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.regular)
+                        .tint(Theme.ink)
+                        .frame(minHeight: Theme.minTap, alignment: .leading)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
             Section {
+                if store.windowRows.isEmpty {
+                    Text("No windows measured yet.").font(.subheadline).foregroundStyle(Theme.ink2)
+                }
                 ForEach(store.windowRows) { row in
                     Button { store.openVisualizer(row.id, from: .ready) } label: { ReadyRow(row: row) }
                         .buttonStyle(.plain)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button {
+                                Task { await store.measureAgain(row) }
+                            } label: {
+                                Label("Re-measure", systemImage: WCIcon.refresh.symbol)
+                            }
+                            .tint(Color(.systemGray))
+                            Button {
+                                store.openVisualizer(row.id, from: .ready)
+                            } label: {
+                                Label("Edit", systemImage: "slider.horizontal.3")
+                            }
+                            .tint(Theme.buttonFill)
+                        }
+                        .contextMenu {
+                            Button { store.openVisualizer(row.id, from: .ready) } label: {
+                                Label("Edit look", systemImage: "slider.horizontal.3")
+                            }
+                            Button { Task { await store.measureAgain(row) } } label: {
+                                Label("Re-measure", systemImage: WCIcon.refresh.symbol)
+                            }
+                        }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(row.title), \(row.spokenSize). \(store.lookLine(for: row.id)). Opens this window to change it.")
+                        .accessibilityLabel(rowAccessibilityLabel(row))
+                        .accessibilityHint("Double tap to edit this window, or use actions to re-measure")
+                        .accessibilityAction(named: "Edit") { store.openVisualizer(row.id, from: .ready) }
+                        .accessibilityAction(named: "Re-measure") { Task { await store.measureAgain(row) } }
                         .accessibilityIdentifier("ready.row.\(row.number)")
                 }
             } header: {
                 Text("\(store.windowRows.count) window\(store.windowRows.count == 1 ? "" : "s")").foregroundStyle(Theme.ink2)
             } footer: {
-                Text("Tap a window to change it.").foregroundStyle(Theme.ink2)
+                Text("Tap a window to edit its style, or swipe to re-measure.").foregroundStyle(Theme.ink2)
             }
             JourneyListFooter()
         }
         .listStyle(.insetGrouped)
         .contentMargins(.top, 0, for: .scrollContent)
-        .hiNav(title: "Your windows")
+        .hiNav(title: "Your windows") {
+            if !store.windowRows.isEmpty { WindowScheduleExportMenu() }
+        }
         .wcFooter {
             WCPrimaryButton(title: "Get my estimate", isEnabled: !store.applyingLooks) { store.requestCallFromEstimate() }
                 .accessibilityIdentifier("ready.getEstimate")
@@ -56,6 +114,12 @@ struct ReadyScreen: View {
         .task {
             if store.quote == nil { await store.prepareQuote() }
         }
+    }
+
+    private func rowAccessibilityLabel(_ row: WindowRow) -> String {
+        let confidence = row.hasSize ? ", \(row.confidenceTier.label)" : ""
+        let look = store.lookLine(for: row.id)
+        return "\(row.title), \(row.spokenSize). \(row.methodShortName)\(confidence). \(look)."
     }
 }
 
@@ -69,25 +133,48 @@ extension HomeownerStore {
 
 private struct ReadyRow: View {
     @Environment(HomeownerStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     let row: WindowRow
 
     var body: some View {
-        HStack(spacing: 14) {
+        AdaptiveStack(alignment: .center, spacing: 14) {
             ReadyThumbnail(windowId: row.id)
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
+                if typeSize.isAccessibilitySize {
                     Text(row.title).font(.headline).foregroundStyle(Theme.ink)
-                    Spacer(minLength: 6)
                     if row.hasSize { Text(row.sizeTextWithUnit).font(.footnote).monospacedDigit().foregroundStyle(Theme.ink2) }
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(row.title).font(.headline).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 6)
+                        if row.hasSize { Text(row.sizeTextWithUnit).font(.footnote).monospacedDigit().foregroundStyle(Theme.ink2) }
+                    }
                 }
                 Text(store.lookLine(for: row.id)).font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                AdaptiveStack(alignment: .center, spacing: 6) {
+                    Text(row.methodLine).font(.caption).foregroundStyle(Theme.ink2)
+                    if row.hasSize {
+                        WCTag(text: row.confidenceTier.shortLabel, kind: confidenceTagKind(row.confidenceTier))
+                    }
+                }
             }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.decor).accessibilityHidden(true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.decor).accessibilityHidden(true)
+            }
         }
         .frame(minHeight: Theme.minTap)
         .contentShape(Rectangle())
+    }
+
+    private func confidenceTagKind(_ tier: MeasurementConfidenceTier) -> WCTag.Kind {
+        switch tier {
+        case .high: return .ok
+        case .medium: return .plain
+        case .low, .implausible: return .warn
+        }
     }
 }
 

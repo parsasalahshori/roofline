@@ -153,8 +153,10 @@ const ConfigSchema = z
       .string()
       .transform((v) => path.resolve(REPO_ROOT, v))
       .optional(),
-    /** Geocodio API key (address lookup). Unset: addresses are not looked up. */
+    /** Geocodio API key (address lookup). Unset: falls back to public geocoders (US Census + OSM Nominatim) unless GEOCODER_FALLBACK=off. */
     GEOCODIO_API_KEY: z.string().optional(),
+    /** Keyless public geocoder fallback when GEOCODIO_API_KEY is unset ('public' default, or 'off' to fail unconfigured). */
+    GEOCODER_FALLBACK: z.enum(['public', 'off'], { error: 'must be public or off' }).default('public'),
     /** G1 agents: MapTiler server-side key for the static map in claim packets. Optional; unset: claim packets have no map image. */
     MAPTILER_SERVER_KEY: z.string().optional(),
     /**

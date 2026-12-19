@@ -161,6 +161,9 @@ async function doWork(deps: AppDeps, ctx: TenantContext, claimed: Claimed): Prom
       await mkdir(imgDir, { recursive: true });
       const images = [];
       for (const f of present) {
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(f.frameId)) {
+          return { out: null, skipped: 'Invalid scan frame identifier.', ply: null, ms: 0 };
+        }
         const file = path.join(imgDir, `${f.frameId}.jpg`);
         await writeFile(file, jpegs.get(f.frameId)!);
         images.push({ frameId: f.frameId, path: file, imageWidth: f.imageWidth, imageHeight: f.imageHeight, intrinsics: f.intrinsics, cameraTransform: f.cameraTransform });

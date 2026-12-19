@@ -68,6 +68,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.premjeetech.winchoice.measure
         PRODUCT_NAME: WinChoice
+        # Info.plist keeps global ATS HTTPS enforcement on while scoping NSAllowsLocalNetworking for local Wi-Fi/loopback tester builds.
         INFOPLIST_FILE: RooflineMeasure/Brand/WinChoice/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"

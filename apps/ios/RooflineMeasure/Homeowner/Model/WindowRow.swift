@@ -75,6 +75,20 @@ struct WindowRow: Identifiable, Equatable {
     /// "Depth sensor · about 1/8 in".
     var methodLine: String { MethodLabel.listLine(scale, uncertaintyIn: uncertaintyIn) }
 
+    /// Short method name ("Depth sensor", "Card photo", "Room scan", "Phone camera").
+    var methodShortName: String { MethodLabel.list(scale) }
+
+    /// Confidence tier for calm list/review indicators.
+    var confidenceTier: MeasurementConfidenceTier {
+        WindowMeasurementQuality.tierForRow(
+            widthIn: widthIn,
+            heightIn: heightIn,
+            uncertaintyIn: uncertaintyIn,
+            needsCheck: needsCheck,
+            scale: scale
+        )
+    }
+
     var spokenSize: String {
         guard let w = widthIn, let h = heightIn else { return "size comes after upload" }
         return SizeWording.spokenSize(widthIn: w, heightIn: h)

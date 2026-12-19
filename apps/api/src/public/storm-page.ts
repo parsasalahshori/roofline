@@ -4,34 +4,22 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { AppDeps } from '../app.ts';
 import { publicPageRateLimit } from '../rate-limit.ts';
 import { stormFormErrorMessage } from '../storm/landing.ts';
-import { stormPageHtml, stormPageNotFoundHtml } from './storm-page-html.ts';
+import { hostnameOf, resolveHostSlug } from './host-slug.ts';
+import { POLICY_STYLE_HASH } from './policy-text.ts';
+import { STORM_STYLE_HASH, stormPageHtml, stormPageNotFoundHtml } from './storm-page-html.ts';
 
 /** `/storm/<code>` and `/storm/<code>/thanks`. */
 const PATH = /^\/storm\/([^/]+)(\/thanks)?$/;
 
-/** The lowercased hostname of a URL (no port), or null when the URL does not parse. */
-function hostnameOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The company slug when the request is for `<slug>.<POLICY_PAGES_DOMAIN>` (port stripped, case
- * folded, exactly one label before the domain). The app host (PUBLIC_BASE_URL / APP_ORIGIN
- * hostname) is never a company host. Null for every other host. Same rule as policies.ts.
- */
-function hostSlug(req: Request, domain: string | undefined, appHosts: ReadonlySet<string>): string | null {
-  if (!domain) return null;
-  const host = (req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
-  if (appHosts.has(host)) return null;
-  const suffix = `.${domain}`;
-  if (!host.endsWith(suffix)) return null;
-  const prefix = host.slice(0, -suffix.length);
-  return prefix !== '' && !prefix.includes('.') ? prefix : null;
-}
+const stormCsp = (styleHash: string) =>
+  [
+    "default-src 'none'",
+    `style-src ${styleHash}`,
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join('; ');
 
 /**
  * The storm landing page, `GET /storm/:code` and `GET /storm/:code/thanks`, on a company host only.
@@ -51,6 +39,7 @@ export function stormPage(deps: AppDeps): Router {
   function send(res: Response, status: number, html: string): void {
     res.status(status);
     res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Content-Security-Policy', stormCsp(status === 200 ? STORM_STYLE_HASH : POLICY_STYLE_HASH));
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex, nofollow');
     // helmet's default no-referrer makes a browser send `Origin: null` on the form's POST, which the Origin
@@ -92,8 +81,12 @@ export function stormPage(deps: AppDeps): Router {
       next();
       return;
     }
-    const slug = hostSlug(req, domain, appHosts);
-    if (slug === null) {
+    const resolved = resolveHostSlug(req, domain, appHosts);
+    if (resolved.kind === 'invalid') {
+      send(res, 404, stormPageNotFoundHtml());
+      return;
+    }
+    if (resolved.kind === 'none') {
       next();
       return;
     }
@@ -110,7 +103,7 @@ export function stormPage(deps: AppDeps): Router {
         next(limited);
         return;
       }
-      serve(res, slug, code, thanks, error).catch(next);
+      serve(res, resolved.slug, code, thanks, error).catch(next);
     });
   });
 

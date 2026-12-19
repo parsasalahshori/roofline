@@ -5,6 +5,7 @@ import { useMe } from '../../api/hooks.ts';
 import { quote, quoteSettings as copy } from '../../copy/quote.ts';
 import { settings as settingsCopy } from '../../copy/settings.ts';
 import { tiers } from '../../copy/tiers.ts';
+import { safeHref } from '../../lib/safeUrl.ts';
 import { formErrors } from '../auth/formErrors.ts';
 import { embedSnippet } from '../quote/embed.ts';
 import styles from './FinanceEstimate.module.css';
@@ -225,7 +226,7 @@ function QuoteForm({ settings, canEdit }: { settings: InstantQuoteSettingsView; 
               >
                 {copied ? copy.copied : copy.copy}
               </Button>
-              <a className={styles.previewLink} href={saved.pageUrl ?? '#'} target="_blank" rel="noopener noreferrer">
+              <a className={styles.previewLink} href={saved.pageUrl === null ? '#' : safeHref(saved.pageUrl)} target="_blank" rel="noopener noreferrer">
                 {copy.preview}
               </a>
             </div>

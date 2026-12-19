@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import os
 import RooflineCore
 import SwiftUI
 
@@ -141,9 +142,12 @@ final class HomeownerStore {
     var booking = false
     var loadingSlots = false
     var loadingQuote = false
+    var loadingStatus = false
     var addressError: String?
     var bookError: String?
     var contactError: String?
+    var statusError: String?
+    @ObservationIgnored private static let logger = Logger(subsystem: "com.premjeetech.winchoice", category: "HomeownerStore")
 
     // Measuring
     var method: MeasureMethod = .corners
@@ -570,8 +574,8 @@ final class HomeownerStore {
         pendingDisk.clearAll()
         forgetRequest(message: nil)
         let fm = FileManager.default
-        for dir in [fm.temporaryDirectory] + fm.urls(for: .cachesDirectory, in: .userDomainMask) {
-            for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] { try? fm.removeItem(at: f) }
+        for dir in Self.ownedCacheDirectories(fileManager: fm) where fm.fileExists(atPath: dir.path) {
+            try? fm.removeItem(at: dir)
         }
         let keep: Set<String> = [ServerSetting.key, ServerSetting.slugKey, "winchoice.installed"]
         let defaults = UserDefaults.standard
@@ -579,7 +583,23 @@ final class HomeownerStore {
             defaults.removeObject(forKey: key)
         }
         outboxItems = await outbox.items
+        Self.logger.info("Deleted WinChoice local data")
         notice = Notice(text: "Everything this app had saved on your phone is deleted.", kind: .info)
+    }
+
+    /// WinChoice-owned subdirectories in `temporaryDirectory` and `cachesDirectory`.
+    static let ownedCacheDirectoryNames = [
+        "HomeownerStore",
+        "PendingWindows",
+        "PendingScans",
+        "WinChoiceExports",
+    ]
+
+    static func ownedCacheDirectories(fileManager: FileManager = .default) -> [URL] {
+        let roots = [fileManager.temporaryDirectory] + fileManager.urls(for: .cachesDirectory, in: .userDomainMask)
+        return roots.flatMap { root in
+            ownedCacheDirectoryNames.map { root.appendingPathComponent($0, isDirectory: true) }
+        }
     }
 
     /// The iOS Settings app's "Delete All Data on Next Launch" switch (Settings.bundle): honoured once, then switched back off.

@@ -45,12 +45,12 @@ final class StubURLProtocol: URLProtocol {
 
 /// The HTTP layer of the homeowner client: paths, the bearer token, the bodies, and how the server's errors read.
 final class LiveAPITests: XCTestCase {
-    private let session = HomeownerSession(requestId: "req-1", token: "tok-123", slug: "summit-ridge", address: "305 Ridgeway Dr", services: [.windows], createdAt: Date(), expiresAt: nil)
+    private let session = HomeownerSession(requestId: "req-1", token: "tok-123", slug: "winchoice", address: "305 Ridgeway Dr", services: [.windows], createdAt: Date(), expiresAt: nil)
 
     private func api(features: HomeownerFeatures = .contract) -> LiveHomeownerAPI {
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [StubURLProtocol.self]
-        var api = LiveHomeownerAPI(baseURL: URL(string: "http://stub.test")!, slug: "summit-ridge")
+        var api = LiveHomeownerAPI(baseURL: URL(string: "http://stub.test")!, slug: "winchoice")
         api.urlSession = URLSession(configuration: c)
         api.features = features
         return api
@@ -66,14 +66,14 @@ final class LiveAPITests: XCTestCase {
     }
 
     func testCompanyNeedsNoTokenAndRequestsCarryTheBearerToken() async throws {
-        StubURLProtocol.reply = { _ in (200, [:], Data(#"{ "name": "Summit Ridge Roofing" }"#.utf8)) }
+        StubURLProtocol.reply = { _ in (200, [:], Data(#"{ "name": "WinChoice" }"#.utf8)) }
         let company = try await api().company()
-        XCTAssertEqual(company.name, "Summit Ridge Roofing")
-        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/summit-ridge/company")
+        XCTAssertEqual(company.name, "WinChoice")
+        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/winchoice/company")
         XCTAssertNil(StubURLProtocol.seen.last?.headers["Authorization"])
         _ = try await api().view(session)
         XCTAssertEqual(StubURLProtocol.seen.last?.method, "GET")
-        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/summit-ridge/requests/req-1")
+        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/winchoice/requests/req-1")
         XCTAssertEqual(StubURLProtocol.seen.last?.headers["Authorization"], "Bearer tok-123")
     }
 
@@ -85,7 +85,7 @@ final class LiveAPITests: XCTestCase {
         XCTAssertEqual(made.requestId, "r")
         let seen = try XCTUnwrap(StubURLProtocol.seen.last)
         XCTAssertEqual(seen.method, "POST")
-        XCTAssertEqual(seen.path, "/api/public/homeowner/summit-ridge/requests")
+        XCTAssertEqual(seen.path, "/api/public/homeowner/winchoice/requests")
         XCTAssertNil(seen.headers["Authorization"], "a new request has no token yet")
         let body = json(seen.body)
         XCTAssertEqual(body["address"] as? String, "305 Ridgeway Dr, Little Rock, AR")
@@ -99,7 +99,7 @@ final class LiveAPITests: XCTestCase {
         XCTAssertEqual(up.id, "up-1")
         let seen = try XCTUnwrap(StubURLProtocol.seen.last)
         XCTAssertEqual(seen.method, "POST")
-        XCTAssertEqual(seen.path, "/api/public/homeowner/summit-ridge/requests/req-1/uploads")
+        XCTAssertEqual(seen.path, "/api/public/homeowner/winchoice/requests/req-1/uploads")
         XCTAssertEqual(seen.headers["Content-Type"], "image/jpeg")
         XCTAssertEqual(seen.body, photo, "the bytes as they are, not wrapped in a form")
     }
@@ -110,7 +110,7 @@ final class LiveAPITests: XCTestCase {
         _ = try await api().addWindow(session, window: window)
         let seen = try XCTUnwrap(StubURLProtocol.seen.last)
         XCTAssertEqual(seen.method, "POST")
-        XCTAssertEqual(seen.path, "/api/public/homeowner/summit-ridge/requests/req-1/windows")
+        XCTAssertEqual(seen.path, "/api/public/homeowner/winchoice/requests/req-1/windows")
         let body = json(seen.body)
         XCTAssertEqual(body["id"] as? String, "w-1")
         XCTAssertEqual(body["room"] as? String, "Kitchen")
@@ -119,7 +119,7 @@ final class LiveAPITests: XCTestCase {
         XCTAssertNil(body["windowKey"], "no nulls: a key the server does not know is not sent")
         _ = try await api().deleteWindow(session, windowId: "w-1")
         XCTAssertEqual(StubURLProtocol.seen.last?.method, "DELETE")
-        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/summit-ridge/requests/req-1/windows/w-1")
+        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/winchoice/requests/req-1/windows/w-1")
     }
 
     func testIHaveMoreSendsTheNumberAndTakingItBackSendsANull() async throws {
@@ -136,7 +136,7 @@ final class LiveAPITests: XCTestCase {
         let contact = HomeownerContact(firstName: "Tia", lastName: "Bell", phone: "(501) 555-0177", email: "tia.bell@example.com", zip: "72205", contactConsent: true, textConsent: false, consentVersion: "2026-10-16")
         _ = try await api().fileContact(session, contact: contact)
         let seen = try XCTUnwrap(StubURLProtocol.seen.last)
-        XCTAssertEqual(seen.path, "/api/public/homeowner/summit-ridge/requests/req-1/contact")
+        XCTAssertEqual(seen.path, "/api/public/homeowner/winchoice/requests/req-1/contact")
         let body = json(seen.body)
         XCTAssertEqual(body["consentVersion"] as? String, "2026-10-16")
         XCTAssertEqual(body["contactConsent"] as? Bool, true)
@@ -147,7 +147,7 @@ final class LiveAPITests: XCTestCase {
     func testBookingAVisitOrAskingForACall() async throws {
         let slot = HomeownerSlot(start: "2026-10-17T14:00:00.000Z", end: "2026-10-17T15:00:00.000Z")
         _ = try await api().book(session, choice: .slot(slot))
-        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/summit-ridge/requests/req-1/book")
+        XCTAssertEqual(StubURLProtocol.seen.last?.path, "/api/public/homeowner/winchoice/requests/req-1/book")
         XCTAssertEqual(json(StubURLProtocol.seen.last?.body ?? Data())["slotStart"] as? String, "2026-10-17T14:00:00.000Z")
         _ = try await api().book(session, choice: .callMe(bestTime: "morning"))
         var body = json(StubURLProtocol.seen.last?.body ?? Data())
@@ -225,7 +225,7 @@ final class LiveAPITests: XCTestCase {
     func testNoAnswerAtAllIsANetworkErrorWithPlainWords() async throws {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 2
-        var api = LiveHomeownerAPI(baseURL: URL(string: "http://127.0.0.1:9")!, slug: "summit-ridge")
+        var api = LiveHomeownerAPI(baseURL: URL(string: "http://127.0.0.1:9")!, slug: "winchoice")
         api.urlSession = URLSession(configuration: c)
         do {
             _ = try await api.company()

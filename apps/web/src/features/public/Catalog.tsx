@@ -1,4 +1,5 @@
 import type { CatalogFinancing, CatalogOffer, PublicCatalogFacts } from '@roofline/shared';
+import { safeHref } from '../../lib/safeUrl.ts';
 import { publicCopy } from '../../copy/public.ts';
 import { CheckIcon } from './icons.tsx';
 import styles from './Catalog.module.css';
@@ -15,8 +16,8 @@ export function OfferBanner({ offer }: { offer: CatalogOffer | null | undefined 
   return (
     <div className={styles.offer} role="note" aria-label={publicCopy.offerLabel} data-offer="">
       <span className={styles.offerTitle}>{offer.title}</span>
-      {offer.termsUrl !== null ? (
-        <a className={styles.offerLink} href={offer.termsUrl} target="_blank" rel="noopener noreferrer">
+      {safeHref(offer.termsUrl) !== undefined ? (
+        <a className={styles.offerLink} href={safeHref(offer.termsUrl)} target="_blank" rel="noopener noreferrer">
           {publicCopy.offerTerms}
         </a>
       ) : null}
@@ -30,10 +31,10 @@ export function FinancingLine({ financing }: { financing: CatalogFinancing | nul
   return (
     <p className={styles.financing} data-financing="">
       {financing.text}
-      {financing.url !== null ? (
+      {safeHref(financing.url) !== undefined ? (
         <>
           {' '}
-          <a href={financing.url} target="_blank" rel="noopener noreferrer">
+          <a href={safeHref(financing.url)} target="_blank" rel="noopener noreferrer">
             {publicCopy.financingMore}
           </a>
         </>

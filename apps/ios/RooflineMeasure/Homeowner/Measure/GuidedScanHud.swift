@@ -88,15 +88,28 @@ struct ScanAimOverlay: View {
             HStack {
                 ScanCloseButton(action: onClose)
                 Spacer()
-                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
-                    .accessibilityLabel(title.capitalized)
+                HStack(spacing: 8) {
+                    Label(depth ? "Depth sensor" : "Camera", systemImage: depth ? WCIcon.lidar.symbol : WCIcon.camera.symbol)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(depth ? Theme.tape : .white)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                    Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial, in: Capsule())
+                        .accessibilityLabel(title.capitalized)
+                }
             }
             .padding(.horizontal, 12)
             ScanPill(symbol: ready ? "viewfinder" : "arrow.left.and.right",
                      text: ready ? "Stand 5 to 8 feet back and fit the whole window in view. Then tap Start." : "Move your iPhone slowly to find the wall.", tint: ready ? .white : .yellow)
             Spacer()
-            Image(systemName: "plus").font(.largeTitle.weight(.ultraLight)).foregroundStyle(.white.opacity(0.9)).shadow(radius: 2).accessibilityHidden(true)
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(ready ? Theme.tape.opacity(0.65) : Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [10, 8]))
+                    .frame(width: 220, height: 260)
+                Image(systemName: "plus").font(.largeTitle.weight(.ultraLight)).foregroundStyle(.white.opacity(0.9)).shadow(radius: 2)
+            }
+            .accessibilityHidden(true)
             Spacer()
             VStack(spacing: 10) {
                 Button(action: onStart) {
@@ -141,6 +154,7 @@ struct ScanCaptureOverlay: View {
     /// The room-scan hybrid's close-up step: only the four corners are asked for (the regular photos were taken while panning), "Done" ends the
     /// window's close-ups, and the camera picture has the pan photos' size even before a close-up has been kept.
     var closeupsOnly = false
+    var isDepthSensor = true
     var stopTitle = "Stop"
     var stopEnabled: Bool?
     var photoSize: CGSize?
@@ -153,6 +167,15 @@ struct ScanCaptureOverlay: View {
     private var inCloseups: Bool { closeupsOnly || step?.phase == .closeups }
     private var regular: Int { step?.regularKept ?? 0 }
     private var target: ScanGuideConfig { ScanGuideConfig() }
+    private var hudStatus: ScanHudStatus {
+        ScanHudStatus.evaluate(
+            step: step,
+            isDepthSensor: isDepthSensor,
+            windowLocked: corners != nil,
+            findingWindow: finding,
+            closeupsOnly: closeupsOnly
+        )
+    }
     /// 0 ... 1 over the whole scan: half for the regular photos, half for the corners.
     private var progress: Double {
         let r = min(1, Double(regular) / Double(target.targetRegular))
@@ -179,6 +202,7 @@ struct ScanCaptureOverlay: View {
                 }
                 .padding(.horizontal, 12)
                 ScanPill(symbol: ScanCoachLook.symbol(coach), text: text, tint: ScanCoachLook.tint(coach), busy: coach.code == .findingWindow)
+                statusStrip
                 progressRow
                 Spacer()
                 bottomBar
@@ -192,6 +216,46 @@ struct ScanCaptureOverlay: View {
         .onChange(of: text) { _, new in
             // VoiceOver says what to change; the plain instruction is not repeated
             if coach.isProblem || inCloseups { AccessibilityNotification.Announcement(new).post() }
+        }
+    }
+
+    // MARK: Live status cues
+
+    private var statusStrip: some View {
+        let s = hudStatus
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                hudChip(icon: isDepthSensor ? WCIcon.lidar.symbol : WCIcon.camera.symbol, text: s.sensorBadge, tint: isDepthSensor ? Theme.tape : .white)
+                hudChip(icon: s.lockTone == .good ? "checkmark.circle.fill" : "viewfinder", text: s.lockBadge, tint: chipColor(s.lockTone))
+                if let dist = s.distanceBadge {
+                    hudChip(icon: "ruler", text: dist, tint: chipColor(s.distanceTone))
+                }
+                if let stab = s.stabilityBadge {
+                    hudChip(icon: "hand.raised.fill", text: stab, tint: .yellow)
+                }
+                if let light = s.lightingBadge {
+                    hudChip(icon: "sun.max.fill", text: light, tint: .yellow)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func hudChip(icon: String, text: String, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).foregroundStyle(tint)
+            Text(text).font(.caption.weight(.semibold)).foregroundStyle(.white).monospacedDigit()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    private func chipColor(_ tone: ScanHudStatus.Tone) -> Color {
+        switch tone {
+        case .good: return .green
+        case .caution: return Theme.tape
+        case .action: return .orange
         }
     }
 
@@ -257,13 +321,22 @@ struct ScanCaptureOverlay: View {
 
     private func cornerRing(_ t: ScanTarget) -> some View {
         let good = t.centred && t.rightDistance
-        return ZStack {
-            Circle().strokeBorder(good ? Color.green : Color.white, lineWidth: 3).frame(width: 84, height: 84)
-            Circle().trim(from: 0, to: step?.holdProgress ?? 0).stroke(Theme.tape, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90)).frame(width: 84, height: 84)
-            Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(good ? Color.green : Color.white)
+        return VStack(spacing: 6) {
+            ZStack {
+                Circle().strokeBorder(good ? Color.green : Color.white, lineWidth: 3).frame(width: 84, height: 84)
+                Circle().trim(from: 0, to: step?.holdProgress ?? 0).stroke(Theme.tape, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90)).frame(width: 84, height: 84)
+                Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(good ? Color.green : Color.white)
+            }
+            .shadow(color: .black.opacity(0.4), radius: 3)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: step?.holdProgress)
+            if let d = t.distanceM, d.isFinite, d > 0 {
+                Text(String(format: "%.1f ft", d * 3.28084))
+                    .font(.caption2.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(good ? Color.green : .white)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.ultraThinMaterial, in: Capsule())
+            }
         }
-        .shadow(color: .black.opacity(0.4), radius: 3)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: step?.holdProgress)
         .accessibilityHidden(true)
     }
 
@@ -355,6 +428,7 @@ struct ScanNoticeView: View {
     let message: String
     let action: String
     let onAction: () -> Void
+    var secondaryAction: (title: String, action: () -> Void)? = nil
     let onClose: () -> Void
 
     var body: some View {
@@ -364,6 +438,9 @@ struct ScanNoticeView: View {
             Text(message)
         } actions: {
             Button(action, action: onAction).buttonStyle(.borderedProminent).controlSize(.large)
+            if let secondary = secondaryAction {
+                Button(secondary.title, action: secondary.action).buttonStyle(.bordered).controlSize(.large)
+            }
             Button("Close", action: onClose).buttonStyle(.bordered).controlSize(.large)
         }
         .tint(Theme.red)

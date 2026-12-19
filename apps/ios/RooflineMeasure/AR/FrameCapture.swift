@@ -1,5 +1,6 @@
 import ARKit
 import CoreImage
+import os
 import RooflineCore
 import UIKit
 
@@ -19,6 +20,7 @@ enum FrameCapture {
 
     /// One CIContext for the whole app's frame work (the JPEG and the loupe); thread-safe.
     static let context = CIContext(options: [.useSoftwareRenderer: false])
+    private static let logger = Logger(subsystem: "com.premjeetech.winchoice", category: "FrameCapture")
 
     /// The upright portrait JPEG of a captured frame. Native capturedImage is landscape (sensor orientation); the
     /// back camera held upright needs it turned 90° clockwise (`.right`).
@@ -77,7 +79,7 @@ enum FrameCapture {
                 let q = ImageMapping.nativeToPortrait(n, nativeWidth: k.width, nativeHeight: k.height)
                 if abs(q.x - px.x) > 3 || abs(q.y - px.y) > 3 {
                     #if DEBUG
-                    print("[FrameCapture] projectPoint \(px) vs pinhole \(q): using the pinhole value")
+                    logger.debug("Using pinhole projection fallback (dx=\(abs(q.x - px.x), privacy: .public), dy=\(abs(q.y - px.y), privacy: .public))")
                     #endif
                     px = q
                 }

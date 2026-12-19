@@ -120,7 +120,7 @@ actor FakeHomeownerAPI: HomeownerAPI {
         }
         if let stage = stage { stored.stage = stage }
         requests[id] = stored
-        return HomeownerSession(requestId: id, token: "fake-token-\(id)", slug: "summit-ridge", address: address, services: services, createdAt: config.now(), expiresAt: config.now().addingTimeInterval(60 * 86_400))
+        return HomeownerSession(requestId: id, token: "fake-token-\(id)", slug: "winchoice", address: address, services: services, createdAt: config.now(), expiresAt: config.now().addingTimeInterval(60 * 86_400))
     }
 
     // MARK: HomeownerAPI

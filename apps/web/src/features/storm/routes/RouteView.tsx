@@ -68,7 +68,14 @@ export function RouteView({ routeId }: { routeId: string }) {
   if (query.isError) {
     return (
       <Shell>
-        <EmptyState title={doors.routeError} />
+        <EmptyState
+          title={doors.routeError}
+          action={
+            <Button variant="default" onClick={() => void query.refetch()}>
+              {doors.retry}
+            </Button>
+          }
+        />
       </Shell>
     );
   }

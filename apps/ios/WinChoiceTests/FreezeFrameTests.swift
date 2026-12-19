@@ -194,4 +194,22 @@ final class FreezeFrameTests: XCTestCase {
         XCTAssertFalse(m.canCapture, "one capture at a time")
         XCTAssertEqual(m.buttonLabel, "Hold still")
     }
+
+    func testLiveDimensionPillResetAndPlausibilityWarningsInFreezeEditing() throws {
+        let detected = try XCTUnwrap(FrozenRect.bounding(of: made.opening, plane: capture.view.wall, viewer: capture.view.viewer))
+        let initial = FreezeEditing(capture: capture, earlier: [], rect: detected, depthFill: 0.85)
+        XCTAssertFalse(initial.canResetToDetected(detected))
+        XCTAssertNil(initial.plausibilityWarning)
+        XCTAssertEqual(initial.confidenceTier, .high)
+        XCTAssertEqual(initial.liveDimensionText, SizeWording.sizeText(widthIn: SampleScene.widthIn, heightIn: SampleScene.heightIn))
+
+        // Dragging a side so the opening becomes < 6 in triggers reset + implausible warning
+        var tooNarrow = detected
+        tooNarrow.right = tooNarrow.left + 0.11 // ~4.3 in
+        let edited = FreezeEditing(capture: capture, earlier: [], rect: tooNarrow, depthFill: 0.85)
+        XCTAssertTrue(edited.canResetToDetected(detected))
+        XCTAssertEqual(edited.confidenceTier, .implausible)
+        XCTAssertNotNil(edited.plausibilityWarning)
+        XCTAssertTrue(edited.plausibilityWarning?.contains("6 in") == true)
+    }
 }
