@@ -92,6 +92,73 @@
   pointer-events: none;
 }
 
+/* Google-Maps-style autocomplete suggestions, rendered in-flow inside .top so .root never clips them */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: var(--raised);
+  box-shadow: var(--e-2);
+}
+
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: var(--r-1);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.suggestion[data-active="true"],
+.suggestion:hover {
+  background: var(--surface-2);
+}
+
+.suggestionPin {
+  flex: none;
+  color: var(--brand-text);
+}
+
+.suggestionText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.suggestionPrimary {
+  overflow: hidden;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestionSecondary {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--font-size-min);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggestionCue {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: var(--r-1);
+  background: var(--brand-tint);
+  color: var(--brand-text);
+  font-size: var(--font-size-min);
+  font-weight: 600;
+}
+
 .note {
   margin: 0;
   padding: 0 8px;

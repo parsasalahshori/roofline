@@ -32,7 +32,7 @@ describe('RequestsList with no request yet', () => {
     renderEmpty();
     expect(await screen.findByText(measure.requestsEmpty)).toBeInTheDocument();
     expect(screen.getByText(measure.requestsEmptyHint)).toBeInTheDocument();
-    const search = screen.getByRole('searchbox', { name: measure.requestsSearch });
+    const search = screen.getByRole('combobox', { name: measure.requestsSearch });
     expect(search).not.toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: measure.requestsEmptyAction }));
     expect(search).toHaveFocus();

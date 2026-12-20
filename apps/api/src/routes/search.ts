@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { searchAll, withTenant } from '@roofline/db';
 import type { AppDeps } from '../app.ts';
+import { isAddressSuggestQuery } from '../providers/address-suggest.ts';
 import { MESSAGES } from '../errors.ts';
 import { parse } from '../validate.ts';
 
@@ -42,7 +43,13 @@ export function searchRoutes(deps: AppDeps): Router {
       res.json({ customers: [], jobs: [], addresses: [] });
       return;
     }
-    res.json(await withTenant(pools, ctx, (tx) => searchAll(tx, ctx, q, PER_LIST)));
+    const [results, suggestions] = await Promise.all([
+      withTenant(pools, ctx, (tx) => searchAll(tx, ctx, q, PER_LIST)),
+      isAddressSuggestQuery(q) && deps.addressSuggester?.configured
+        ? deps.addressSuggester.suggest(q, { limit: 5 }).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    res.json(suggestions.length > 0 ? { ...results, suggestions } : results);
   });
 
   return router;

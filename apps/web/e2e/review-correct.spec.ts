@@ -20,7 +20,7 @@ test('review and correct: line type, pitch and not roof change the totals and th
 
   // 1. Measure the house: the roof comes back in 3D, with a Review button
   await page.goto('/estimator');
-  await page.getByRole('searchbox', { name: 'Search name or address' }).fill(REVIEW_HOUSE_ADDRESS);
+  await page.getByRole('combobox', { name: 'Search name or address' }).fill(REVIEW_HOUSE_ADDRESS);
   await page.getByRole('button', { name: 'Measure a new roof at ' + REVIEW_HOUSE_ADDRESS }).click();
   await expect(page.getByRole('button', { name: 'Adjust' })).toBeVisible({ timeout: 45_000 });
   const measurementId = page.url().split('/').pop()!;

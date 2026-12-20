@@ -107,7 +107,7 @@ describe('/estimator is the Measure window', () => {
     expect(router.state.historyAction).toBe('REPLACE');
     // The page is named for the street it is open on; the trail starts at Measure
     const dialog = await screen.findByRole('main', { name: '12 Oak St' });
-    expect(within(dialog).getByRole('searchbox', { name: measure.requestsSearch })).toBeInTheDocument();
+    expect(within(dialog).getByRole('combobox', { name: measure.requestsSearch })).toBeInTheDocument();
     expect(within(dialog).getByText(measure.requestsSubtitle)).toBeInTheDocument();
     expect(within(dialog).getByText('Dana Fox')).toBeInTheDocument();
     // None of the old page
@@ -135,6 +135,7 @@ describe('/estimator is the Measure window', () => {
     signedInApi({
       ...proposalListRoutes(),
       ...proposalListRoutes([], '99 Elm Rd'),
+      'GET /api/measurements/suggest?q=99%20Elm%20Rd': () => ({ body: { suggestions: [] } }),
       'POST /api/measurements': () => ({ body: measurement('m3', false) }),
       'GET /api/measurements/m3': () => ({ body: measurement('m3', false) }),
       'GET /api/measurements/m3/preview': () => ({
@@ -142,7 +143,7 @@ describe('/estimator is the Measure window', () => {
       }),
     });
     const { router, user } = renderApp();
-    await user.type(await screen.findByRole('searchbox', { name: measure.requestsSearch }), '99 Elm Rd');
+    await user.type(await screen.findByRole('combobox', { name: measure.requestsSearch }), '99 Elm Rd');
     await user.click(await screen.findByRole('button', { name: measure.measureNew('99 Elm Rd') }));
 
     await waitFor(() => expect(where(router)).toBe('/estimator/measure/m3'));

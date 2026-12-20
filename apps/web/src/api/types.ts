@@ -108,6 +108,15 @@ export type TeamBody = {
   invites: { id: string; email: string; role: Role; expiresAt: string }[];
 };
 
+export type AddressSuggestion = {
+  /** Full one-line US address ready for measuring/geocoding. */
+  address: string;
+  /** Street line for bold first row. */
+  primary: string;
+  /** City/state/ZIP line for muted second row. */
+  secondary: string;
+};
+
 export type SearchResult = {
   customers: { id: string; displayName: string; phone: string | null }[];
   jobs: {
@@ -128,6 +137,7 @@ export type SearchResult = {
     customerId: string;
     customerName: string;
   }[];
+  suggestions?: AddressSuggestion[];
 };
 
 export type PinsResult =

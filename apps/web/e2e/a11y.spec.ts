@@ -86,7 +86,7 @@ test('estimator has no serious accessibility violations', async ({ page, loginAs
   await markTodaySeen('owner@a.test');
   await page.goto('/estimator');
   await expect(page.getByRole('main', { name: 'Measure' })).toBeVisible();
-  await expect(page.getByRole('searchbox', { name: 'Search name or address' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Search name or address' })).toBeVisible();
   await scan(page);
 });
 

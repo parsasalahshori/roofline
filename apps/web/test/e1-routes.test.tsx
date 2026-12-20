@@ -97,7 +97,7 @@ describe('E1 windows', () => {
     signedInApi(ACCOUNT, proposalListRoutes());
     renderApp('/estimator');
 
-    expect(await screen.findByRole('searchbox', { name: measure.requestsSearch })).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: measure.requestsSearch })).toBeInTheDocument();
     expect(await screen.findByText(measure.pickRequest)).toBeInTheDocument();
     expect(screen.queryByLabelText('Address')).toBeNull();
   });

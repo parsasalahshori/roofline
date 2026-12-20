@@ -26,6 +26,7 @@ import { readOnlyGuard } from './billing/read-only.ts';
 import type { Mailer } from './mailer.ts';
 import type { CalendarApis } from './providers/calendar.ts';
 import type { BillingProvider } from './providers/billing.ts';
+import type { AddressSuggester } from './providers/address-suggest.ts';
 import type { Geocoder } from './providers/geocoder.ts';
 import type { CallControl } from './providers/call-control.ts';
 import type { LineLookup } from './providers/line-lookup.ts';
@@ -152,6 +153,8 @@ export type AppDeps = {
    * unconfigured geocoder that fails each lookup with a setup message; tests pass `FakeGeocoder`.
    */
   geocoder: Geocoder;
+  /** Optional Google-Maps-style street address autocomplete (providers/address-suggest.ts). */
+  addressSuggester?: AddressSuggester;
   /** The calendar provider seam (providers/calendar.ts): one api per provider; tests pass fakes. */
   calendars: CalendarApis;
   /**

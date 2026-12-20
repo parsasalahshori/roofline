@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Banner, Button, Field, Icon, Skeleton, Tag, UiLink, type IconName, type TagTone } from '@roofline/ui';
 import { ApiError } from '../../../api/client.ts';
+import type { AddressSuggestion } from '../../../api/types.ts';
 import { measure } from '../../../copy/measure.ts';
-import { useMeasure, usePrefetchMeasure } from '../../estimator/api.ts';
-import { looksCompleteAddress } from '../address.ts';
+import { useAddressSuggestions, useMeasure, usePrefetchMeasure } from '../../estimator/api.ts';
+import { looksCompleteAddress, looksLikeAddressPrefix } from '../address.ts';
 import type { MeasureHandoff } from '../handoff.ts';
 import { useRequestRows, type RequestStatus } from './requests.ts';
 import styles from './RequestsList.module.css';
 
 /** How long the person has to stop typing before the search runs. */
 const DEBOUNCE_MS = 250;
+/** Faster debounce for live address suggestions (Google-Maps-style dropdown). */
+const SUGGEST_DEBOUNCE_MS = 180;
 /** A typed address that stays put this much longer starts loading its roof before Measure is pressed. */
 const PREFETCH_MS = 400;
 /** Measuring that takes longer than this is loading a new area: say so, and roughly how long. */
@@ -31,11 +34,21 @@ export function RequestsList({ selectedId, onPick }: { selectedId: string; onPic
   const [asked] = useState(() => params.get('measure')?.trim() ?? '');
   const [text, setText] = useState(asked);
   const [q, setQ] = useState(asked);
+  const [suggestQ, setSuggestQ] = useState(asked);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const suggestionsId = useId();
   useEffect(() => {
     const timer = setTimeout(() => setQ(text.trim()), DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [text]);
+  useEffect(() => {
+    const timer = setTimeout(() => setSuggestQ(text.trim()), SUGGEST_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
   const { list, rows, total } = useRequestRows(q);
+  const suggestQuery = useAddressSuggestions(suggestionsOpen ? suggestQ : '');
+  const suggestions = suggestQuery.data ?? [];
   const searchRef = useRef<HTMLDivElement>(null);
   const focusSearch = () => searchRef.current?.querySelector('input')?.focus();
   const navigate = useNavigate();
@@ -69,6 +82,25 @@ export function RequestsList({ selectedId, onPick }: { selectedId: string; onPic
     );
   };
   const measureNew = () => measureAddress(q);
+  const trimmedText = text.trim();
+  const showSuggestions =
+    suggestionsOpen &&
+    !create.isPending &&
+    looksLikeAddressPrefix(trimmedText) &&
+    suggestQ === trimmedText &&
+    suggestions.length > 0;
+  const activeSuggestionId =
+    showSuggestions && activeSuggestion >= 0 && activeSuggestion < suggestions.length
+      ? `${suggestionsId}-opt-${activeSuggestion}`
+      : undefined;
+  const pickSuggestion = (item: AddressSuggestion) => {
+    setText(item.address);
+    setQ(item.address);
+    setSuggestQ(item.address);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    measureAddress(item.address);
+  };
   // A rep's new address needs its customer first: say where to add one
   const needsCustomerFirst = create.error instanceof ApiError && create.error.status === 400 && create.error.field === 'address';
   const newFailed = create.error instanceof ApiError && create.error.message !== '' ? create.error.message : measure.measureNewFailed;
@@ -128,12 +160,78 @@ export function RequestsList({ selectedId, onPick }: { selectedId: string; onPic
           labelHidden
           placeholder={measure.requestsSearch}
           type="search"
+          role="combobox"
           autoComplete="off"
+          aria-autocomplete="list"
+          aria-expanded={showSuggestions}
+          aria-controls={showSuggestions ? suggestionsId : undefined}
+          aria-activedescendant={activeSuggestionId}
           maxLength={100}
           value={text}
-          onChange={(event) => setText(event.currentTarget.value)}
+          onFocus={() => setSuggestionsOpen(true)}
+          onBlur={() => setSuggestionsOpen(false)}
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            setSuggestionsOpen(true);
+            setActiveSuggestion(-1);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              if (!showSuggestions) return;
+              event.preventDefault();
+              setActiveSuggestion((current) =>
+                event.key === 'ArrowDown'
+                  ? (current + 1) % suggestions.length
+                  : current <= 0
+                    ? suggestions.length - 1
+                    : current - 1,
+              );
+            } else if (event.key === 'Escape') {
+              if (!suggestionsOpen) return;
+              setSuggestionsOpen(false);
+              setActiveSuggestion(-1);
+            } else if (event.key === 'Enter') {
+              if (showSuggestions) {
+                const chosen = suggestions[activeSuggestion >= 0 ? activeSuggestion : 0];
+                if (chosen) {
+                  event.preventDefault();
+                  pickSuggestion(chosen);
+                }
+              } else if (offerNew && !create.isPending && q.trim() !== '') {
+                event.preventDefault();
+                measureNew();
+              }
+            }
+          }}
         />
       </div>
+      {showSuggestions ? (
+        <div id={suggestionsId} role="listbox" aria-label={measure.addressSuggestionsLabel} className={styles.suggestions}>
+          {suggestions.map((item, index) => {
+            const isActive = index === activeSuggestion;
+            return (
+              <div
+                key={item.address}
+                id={`${suggestionsId}-opt-${index}`}
+                role="option"
+                aria-selected={isActive}
+                data-active={isActive ? 'true' : undefined}
+                className={styles.suggestion}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveSuggestion(index)}
+                onClick={() => pickSuggestion(item)}
+              >
+                <Icon name="pin" size={16} className={styles.suggestionPin} />
+                <span className={styles.suggestionText}>
+                  <span className={styles.suggestionPrimary}>{item.primary}</span>
+                  {item.secondary !== '' ? <span className={styles.suggestionSecondary}>{item.secondary}</span> : null}
+                </span>
+                <span className={styles.suggestionCue}>{measure.addressSuggestionMeasure}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       </div>
       <div className={styles.scroll}>
       {list.isError && rows.length === 0 ? (
@@ -187,12 +285,16 @@ export function RequestsList({ selectedId, onPick }: { selectedId: string; onPic
           ))}
         </ul>
       )}
-      {offerNew || create.isPending ? (
+      {offerNew || create.isPending || create.isError ? (
         <div className={styles.newRoof}>
-          <p className={styles.note}>{measure.measureNewHint}</p>
-          <Button className={styles.newRoofButton} busy={create.isPending} disabled={create.isPending} onClick={measureNew}>
-            {create.isPending ? measure.measureNewBusy : measure.measureNew(q)}
-          </Button>
+          {offerNew || create.isPending ? (
+            <>
+              <p className={styles.note}>{measure.measureNewHint}</p>
+              <Button className={styles.newRoofButton} busy={create.isPending} disabled={create.isPending} onClick={measureNew}>
+                {create.isPending ? measure.measureNewBusy : measure.measureNew(q)}
+              </Button>
+            </>
+          ) : null}
           {create.isPending && slow ? (
             <p className={styles.note} role="status">
               {measure.measureNewSlow}

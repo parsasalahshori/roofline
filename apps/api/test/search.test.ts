@@ -322,4 +322,29 @@ describe('GET /api/search', () => {
     const res = await request(t.app).get('/api/search').query({ q: 'maria' });
     expect(res.status).toBe(401);
   });
+
+  test('returns address suggestions on /api/measurements/suggest and /api/search when configured', async () => {
+    const owner = await who.as('owner');
+    const stubSuggestions = [{ address: '148 Lovelace, Irvine, CA', primary: '148 Lovelace', secondary: 'Irvine, CA' }];
+    t.deps.addressSuggester = {
+      configured: true,
+      suggest: async (q) => (q.toLowerCase().includes('148') ? stubSuggestions : []),
+    };
+
+    const suggestHit = await owner.get('/api/measurements/suggest').query({ q: '148 lov' });
+    expect(suggestHit.status).toBe(200);
+    expect(suggestHit.body).toEqual({ suggestions: stubSuggestions });
+
+    const suggestName = await owner.get('/api/measurements/suggest').query({ q: 'Lopez' });
+    expect(suggestName.status).toBe(200);
+    expect(suggestName.body).toEqual({ suggestions: [] });
+
+    const searchHit = await search(owner, '148 lov');
+    expect(searchHit.status).toBe(200);
+    expect(searchHit.body.suggestions).toEqual(stubSuggestions);
+
+    const searchEmpty = await search(owner, 'zzzz');
+    expect(searchEmpty.status).toBe(200);
+    expect('suggestions' in searchEmpty.body).toBe(false);
+  });
 });

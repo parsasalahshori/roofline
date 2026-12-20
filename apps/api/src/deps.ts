@@ -33,6 +33,7 @@ import { createWindowSegmenter } from './providers/window-segmenter.ts';
 import { createColmapRunner } from './scans/refine/colmap.ts';
 import { createFootprintSource } from './providers/footprints.ts';
 import { createObjectStore } from './providers/object-store.ts';
+import { createAddressSuggester } from './providers/address-suggest.ts';
 import { createGeocoder } from './providers/geocoder.ts';
 import { createSolarApi } from './providers/solar.ts';
 import { createSolarLayersApi } from './providers/solar-layers.ts';
@@ -330,6 +331,7 @@ export function buildDeps(config: Config, queue: StepQueue, jobs: JobQueue): App
     weather,
     logError: logErrorToConsole,
     geocoder: createGeocoder(config),
+    addressSuggester: createAddressSuggester(config),
     billing: createBillingProvider(config),
     registrar: createRegistrar(config),
     calendars: createCalendarApis(config),

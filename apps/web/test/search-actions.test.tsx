@@ -173,6 +173,22 @@ describe('Measure roof from the search', () => {
     await user.click(windows);
     await waitFor(() => expect(where(router)).toBe('/estimator/windows?measure=12%20Elm%20St'));
   });
+
+  it('shows live Suggested addresses from /api/search and opens straight into roof measurement', async () => {
+    const suggestions = [{ address: '148 Lovelace, Irvine, CA', primary: '148 Lovelace', secondary: 'Irvine, CA' }];
+    api = stubApi({
+      'GET /api/auth/me': () => ({ body: ACCOUNT }),
+      'GET /api/search?q=148%20lov': () => ({ body: { ...EMPTY, suggestions } }),
+    });
+    const { user, router } = renderAt(<SearchDialog />);
+    const combobox = await open(user);
+    await user.type(combobox, '148 lov');
+    const group = await screen.findByRole('group', { name: search.suggestions });
+    const option = within(group).getByRole('option', { name: /148 Lovelace/ });
+    expect(option).toHaveTextContent('Irvine, CA');
+    await user.click(option);
+    await waitFor(() => expect(where(router)).toBe('/estimator?measure=148%20Lovelace%2C%20Irvine%2C%20CA'));
+  });
 });
 
 describe('address checks', () => {

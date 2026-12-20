@@ -8,6 +8,7 @@ import { requestExactReport } from '../estimator/exact-report.ts';
 import { measureProperty, prefetchMeasure } from '../estimator/measure.ts';
 import { measurementPreview } from '../estimator/preview.ts';
 import { refetchRoofPhoto } from '../estimator/roof-3d.ts';
+import { isAddressSuggestQuery } from '../providers/address-suggest.ts';
 import { AppError, MESSAGES } from '../errors.ts';
 import { can } from '../permissions.ts';
 import { assertKnownFields, noNul, parse, UUID } from '../validate.ts';
@@ -268,6 +269,19 @@ export function measurementRoutes(deps: AppDeps): Router {
       ...(body.address !== undefined ? { address: body.address } : {}),
     });
     res.status(202).json(result);
+  });
+
+  // Google-Maps-style street address autocomplete for the Measure search box.
+  // Registered before `/:id` so "suggest" is never treated as a measurement id.
+  router.get('/suggest', async (req, res) => {
+    const raw = typeof req.query.q === 'string' ? req.query.q : '';
+    const cleaned = raw.replaceAll('\0', '').trim().slice(0, 160);
+    if (!isAddressSuggestQuery(cleaned) || !deps.addressSuggester?.configured) {
+      res.json({ suggestions: [] });
+      return;
+    }
+    const suggestions = await deps.addressSuggester.suggest(cleaned, { limit: 5 }).catch(() => []);
+    res.json({ suggestions });
   });
 
   router.get('/:id', async (req, res) => {

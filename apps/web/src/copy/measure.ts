@@ -59,6 +59,8 @@ export const measure = {
   requestsTitle: 'Requests',
   requestsCount: (n: number) => `${n} measurement ${n === 1 ? 'request' : 'requests'}`,
   requestsSearch: 'Search name or address',
+  addressSuggestionsLabel: 'Suggested addresses',
+  addressSuggestionMeasure: 'Measure roof',
   requestsSubtitle: 'New leads, inspections, and open estimates',
   requestsEmpty: 'No measurement requests yet.',
   /** Under that line, with the button that starts one: a phone has no other sentence saying how. */

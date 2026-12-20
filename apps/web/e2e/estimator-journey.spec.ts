@@ -23,7 +23,7 @@ test('estimator journey: address to measured roof, a section left out, proposal 
 
   // 1. Search an address that has no request and measure it: the roof comes back with sections
   await page.goto('/estimator');
-  await page.getByRole('searchbox', { name: 'Search name or address' }).fill(OMAHA_ADDRESS);
+  await page.getByRole('combobox', { name: 'Search name or address' }).fill(OMAHA_ADDRESS);
   await page.getByRole('button', { name: 'Measure a new roof at ' + OMAHA_ADDRESS }).click();
   await expect(page.getByRole('button', { name: 'Adjust' })).toBeVisible({ timeout: 45_000 });
   const measurementId = page.url().split('/').pop()!;

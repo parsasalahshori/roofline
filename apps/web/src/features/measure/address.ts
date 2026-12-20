@@ -4,6 +4,12 @@ export function looksLikeAddress(text: string): boolean {
   return t.length >= 6 && t.length <= 300 && /^\d+[A-Za-z]?(-\d+)?\s+[A-Za-z0-9]/.test(t) && /[A-Za-z]{2}/.test(t);
 }
 
+/** A partial street address prefix (`148 l`, `148 lov`) suitable for live autocomplete suggestions. */
+export function looksLikeAddressPrefix(text: string): boolean {
+  const t = text.trim();
+  return t.length >= 4 && t.length <= 160 && /^\d+[A-Za-z]?(?:-[A-Za-z0-9]+)?\s+(?=.*[A-Za-z])[A-Za-z0-9]/.test(t);
+}
+
 /**
  * A street address with its town or ZIP (`12 Elm St, Omaha`, `12 Elm St 68102`, `12 Elm St NE`): complete enough to
  * look up before Measure is pressed. A bare `12 Elm` is not (it could land anywhere, and loading that area would be

@@ -1,4 +1,4 @@
-import type { SearchResult } from '../../api/types.ts';
+import type { AddressSuggestion, SearchResult } from '../../api/types.ts';
 import { search } from '../../copy/search.ts';
 import { looksLikeAddress, measureAddressHref, measureWindowsHref } from '../../features/measure/address.ts';
 import type { Recent } from '../recents.ts';
@@ -7,12 +7,25 @@ import type { Recent } from '../recents.ts';
 export type SearchOption = {
   key: string;
   href: string;
-  group: 'actions' | 'recent' | 'customers' | 'jobs' | 'addresses';
+  group: 'suggestions' | 'actions' | 'recent' | 'customers' | 'jobs' | 'addresses';
   primary: string;
   secondary: string;
   /** True when the href is a file download, not a page of the app. */
   external?: boolean;
 };
+
+/** Live Google-Maps-style address suggestions that open straight into roof measurement on selection. */
+export function suggestionOptions(suggestions: readonly AddressSuggestion[] = []): SearchOption[] {
+  return suggestions.map(
+    (item, index): SearchOption => ({
+      key: `suggest:${index}:${item.address}`,
+      href: measureAddressHref(item.address),
+      group: 'suggestions',
+      primary: item.primary,
+      secondary: search.join([item.secondary, search.measureSuggestionHint]),
+    }),
+  );
+}
 
 /**
  * The search answer as one flat list, in the order the dialog shows it: customers, then jobs, then

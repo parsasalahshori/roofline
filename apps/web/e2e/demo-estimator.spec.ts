@@ -40,7 +40,7 @@ test('demo: a typed address measures a demo house and makes a proposal', async (
   await signIn(page);
 
   await page.goto('/estimator');
-  const search = page.getByRole('searchbox', { name: 'Search name or address' });
+  const search = page.getByRole('combobox', { name: 'Search name or address' });
   await expect(search).toBeVisible();
   await search.fill('1600 Pennsylvania Ave NW, Washington, DC 20500');
   await page.getByRole('button', { name: 'Measure a new roof at 1600 Pennsylvania Ave NW, Washington, DC 20500' }).click();

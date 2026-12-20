@@ -53,7 +53,7 @@ export async function makeAndSendProposal(
 ): Promise<SentProposal> {
   await page.goto('/estimator');
   // /estimator opens the Measure window; the search takes any address, and one no request matches offers to measure it
-  await page.getByRole('searchbox', { name: 'Search name or address' }).fill(OMAHA_ADDRESS);
+  await page.getByRole('combobox', { name: 'Search name or address' }).fill(OMAHA_ADDRESS);
   await click(page.getByRole('button', { name: 'Measure a new roof at ' + OMAHA_ADDRESS }));
   // No second press: the scan plays as soon as the roof opens, and the roof is measured once its Adjust row shows
   await expect(page.getByRole('button', { name: 'Adjust' })).toBeVisible({ timeout: 45_000 });

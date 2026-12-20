@@ -10,6 +10,8 @@ export const search = {
   customers: 'Customers',
   jobs: 'Jobs',
   addresses: 'Addresses',
+  suggestions: 'Suggested addresses',
+  measureSuggestionHint: 'Measure roof',
   actions: 'Actions',
   recent: 'Recent',
   /** Each action: its label and the words a query is matched against (lower case). */

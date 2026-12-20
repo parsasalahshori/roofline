@@ -2,9 +2,11 @@ import type { MeasurementView, ProposalStatus, ProposalView } from '@roofline/sh
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData, UseInfiniteQueryResult, UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { ApiError, apiFetch } from '../../api/client.ts';
+import type { AddressSuggestion } from '../../api/types.ts';
 import { estimator } from '../../copy/estimator.ts';
 import { keys } from '../../api/keys.ts';
 import type { PropertyRecord } from '../create/api.ts';
+import { looksLikeAddressPrefix } from '../measure/address.ts';
 import type { NewCustomerInput, ProposalList } from './types.ts';
 
 /** The POST /api/proposals body. */
@@ -65,6 +67,21 @@ export function useHomeSearch(q: string): UseQueryResult<{ properties: PropertyR
     enabled: term !== '',
     queryFn: ({ signal }) =>
       apiFetch<{ properties: PropertyRecord[]; total: number }>(`/api/properties?q=${encodeURIComponent(term)}&limit=8`, { signal }),
+  });
+}
+
+/** GET /api/measurements/suggest?q=<q> -> live US street address suggestions for autocomplete. */
+export function useAddressSuggestions(q: string): UseQueryResult<AddressSuggestion[]> {
+  const term = q.trim();
+  return useQuery({
+    queryKey: ['estimator', 'address-suggestions', term],
+    enabled: looksLikeAddressPrefix(term),
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const data = await apiFetch<{ suggestions?: unknown }>(`/api/measurements/suggest?q=${encodeURIComponent(term)}`, { signal });
+      return Array.isArray(data?.suggestions) ? (data.suggestions as AddressSuggestion[]) : [];
+    },
   });
 }
 

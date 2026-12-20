@@ -42,6 +42,7 @@ const ROWS = {
 let urls: string[];
 let posts: { address?: string }[];
 let prefetches: { address?: string }[];
+let suggestionsByQuery: Record<string, { address: string; primary: string; secondary: string }[]>;
 /** When set, POST /api/measurements answers only once this resolves (a first measurement in a new area). */
 let measureGate: Promise<void> | null;
 
@@ -84,10 +85,16 @@ beforeEach(() => {
   posts = [];
   prefetches = [];
   measureGate = null;
+  suggestionsByQuery = {};
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.startsWith('/api/measurements/suggest?')) {
+        const q = new URL(url, 'http://x').searchParams.get('q') ?? '';
+        const suggestions = suggestionsByQuery[q] ?? [];
+        return new Response(JSON.stringify({ suggestions }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
       if (init?.method === 'POST' && url === '/api/measurements/prefetch') {
         prefetches.push(JSON.parse(String(init.body)) as { address?: string });
         return new Response(JSON.stringify({ found: true }), { status: 202, headers: { 'content-type': 'application/json' } });
@@ -160,7 +167,7 @@ describe('RequestsList', () => {
   it('searches by name or address on the server, and says when nothing matches', async () => {
     renderList();
     await screen.findByText('Mei Abernathy');
-    const box = screen.getByRole('searchbox', { name: measure.requestsSearch });
+    const box = screen.getByRole('combobox', { name: measure.requestsSearch });
     fireEvent.change(box, { target: { value: 'Catalpa' } });
     await waitFor(() => expect(urls.some((u) => u.includes('q=Catalpa'))).toBe(true));
     await waitFor(() => expect(screen.queryByText('Carmen Castellano')).toBeNull());
@@ -174,7 +181,7 @@ describe('RequestsList', () => {
     renderList();
     await screen.findByText('Mei Abernathy');
     expect(screen.queryByRole('button', { name: /Measure a new roof/ })).toBeNull();
-    fireEvent.change(screen.getByRole('searchbox', { name: measure.requestsSearch }), { target: { value: '12 Elm St' } });
+    fireEvent.change(screen.getByRole('combobox', { name: measure.requestsSearch }), { target: { value: '12 Elm St' } });
     const offer = await screen.findByRole('button', { name: measure.measureNew('12 Elm St') });
     fireEvent.click(offer);
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/estimator/measure/mnew'));
@@ -184,7 +191,7 @@ describe('RequestsList', () => {
   it('an address that needs its customer first says so and links to adding one', async () => {
     renderList();
     await screen.findByText('Mei Abernathy');
-    fireEvent.change(screen.getByRole('searchbox', { name: measure.requestsSearch }), { target: { value: '5 nocustomer Rd' } });
+    fireEvent.change(screen.getByRole('combobox', { name: measure.requestsSearch }), { target: { value: '5 nocustomer Rd' } });
     fireEvent.click(await screen.findByRole('button', { name: measure.measureNew('5 nocustomer Rd') }));
     expect(await screen.findByText('Pick the customer for this address first.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: measure.measureNewAddCustomer })).toHaveAttribute('href', '/customers/new');
@@ -193,7 +200,7 @@ describe('RequestsList', () => {
   it('opens the new measurement with the scan asked for, so it plays without a second press', async () => {
     renderList();
     await screen.findByText('Mei Abernathy');
-    fireEvent.change(screen.getByRole('searchbox', { name: measure.requestsSearch }), { target: { value: '12 Elm St' } });
+    fireEvent.change(screen.getByRole('combobox', { name: measure.requestsSearch }), { target: { value: '12 Elm St' } });
     fireEvent.click(await screen.findByRole('button', { name: measure.measureNew('12 Elm St') }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/estimator/measure/mnew'));
     expect(JSON.parse(screen.getByTestId('state').textContent ?? 'null')).toEqual({ autoScan: true });
@@ -202,7 +209,7 @@ describe('RequestsList', () => {
   it('starts loading a typed address before Measure is pressed, once per address, and not for a name', async () => {
     renderList();
     await screen.findByText('Mei Abernathy');
-    const box = screen.getByRole('searchbox', { name: measure.requestsSearch });
+    const box = screen.getByRole('combobox', { name: measure.requestsSearch });
     fireEvent.change(box, { target: { value: 'zzzz' } });
     await screen.findByText(measure.measureNewHint);
     expect(screen.queryByText(measure.requestsNoMatches)).toBeNull();
@@ -229,7 +236,7 @@ describe('RequestsList', () => {
     });
     renderList();
     await screen.findByText('Mei Abernathy');
-    fireEvent.change(screen.getByRole('searchbox', { name: measure.requestsSearch }), { target: { value: '12 Elm St' } });
+    fireEvent.change(screen.getByRole('combobox', { name: measure.requestsSearch }), { target: { value: '12 Elm St' } });
     fireEvent.click(await screen.findByRole('button', { name: measure.measureNew('12 Elm St') }));
     expect(await screen.findByRole('button', { name: measure.measureNewBusy })).toBeInTheDocument();
     expect(screen.queryByText(measure.measureNewSlow)).toBeNull();
@@ -256,7 +263,7 @@ describe('RequestsList', () => {
   it('does not offer a new measurement when a request matches', async () => {
     renderList();
     await screen.findByText('Mei Abernathy');
-    fireEvent.change(screen.getByRole('searchbox', { name: measure.requestsSearch }), { target: { value: 'Catalpa' } });
+    fireEvent.change(screen.getByRole('combobox', { name: measure.requestsSearch }), { target: { value: 'Catalpa' } });
     await waitFor(() => expect(screen.queryByText('Carmen Castellano')).toBeNull());
     expect(screen.queryByRole('button', { name: /Measure a new roof/ })).toBeNull();
   });
@@ -264,7 +271,7 @@ describe('RequestsList', () => {
   it('says plainly when the address cannot be found', async () => {
     renderList();
     await screen.findByText('Mei Abernathy');
-    fireEvent.change(screen.getByRole('searchbox', { name: measure.requestsSearch }), { target: { value: '1 nowhere rd' } });
+    fireEvent.change(screen.getByRole('combobox', { name: measure.requestsSearch }), { target: { value: '1 nowhere rd' } });
     fireEvent.click(await screen.findByRole('button', { name: measure.measureNew('1 nowhere rd') }));
     expect(await screen.findByText('We could not find that address.')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/estimator/measure/m1');
@@ -274,6 +281,46 @@ describe('RequestsList', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'boom' }), { status: 500, headers: { 'content-type': 'application/json' } })));
     renderList();
     expect(await screen.findByText(measure.requestsFailed)).toHaveAttribute('role', 'alert');
+  });
+
+  it('shows Google-Maps-style address suggestions and measures immediately when clicked', async () => {
+    suggestionsByQuery = {
+      '148 lov': [
+        { address: '148 Lovelace, Irvine, CA', primary: '148 Lovelace', secondary: 'Irvine, CA' },
+        { address: '148 Lovers Ln, Smithville, GA', primary: '148 Lovers Ln', secondary: 'Smithville, GA' },
+      ],
+    };
+    renderList();
+    await screen.findByText('Mei Abernathy');
+    const box = screen.getByRole('combobox', { name: measure.requestsSearch });
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: '148 lov' } });
+    const listbox = await screen.findByRole('listbox', { name: measure.addressSuggestionsLabel });
+    const option = within(listbox).getByRole('option', { name: /148 Lovelace/ });
+    expect(option).toHaveTextContent('Irvine, CA');
+    fireEvent.mouseDown(option);
+    fireEvent.click(option);
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/estimator/measure/mnew'));
+    expect(posts).toEqual([{ address: '148 Lovelace, Irvine, CA' }]);
+    expect(JSON.parse(screen.getByTestId('state').textContent ?? 'null')).toEqual({ autoScan: true });
+  });
+
+  it('selects an address suggestion with ArrowDown and Enter and starts measuring immediately', async () => {
+    suggestionsByQuery = {
+      '148 lov': [
+        { address: '148 Lovelace, Irvine, CA', primary: '148 Lovelace', secondary: 'Irvine, CA' },
+      ],
+    };
+    renderList();
+    await screen.findByText('Mei Abernathy');
+    const box = screen.getByRole('combobox', { name: measure.requestsSearch });
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: '148 lov' } });
+    await screen.findByRole('listbox', { name: measure.addressSuggestionsLabel });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/estimator/measure/mnew'));
+    expect(posts).toEqual([{ address: '148 Lovelace, Irvine, CA' }]);
   });
 });
 
