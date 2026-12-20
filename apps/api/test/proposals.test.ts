@@ -306,6 +306,8 @@ describe('listing proposals', () => {
     expect((await list({ q: 'p-0001' })).proposals.map((p) => p.id)).toEqual([p1.id]);
     expect((await list({ q: 'lindgren' })).total).toBe(2);
     expect((await list({ q: 'oak st' })).total).toBe(2);
+    expect((await list({ q: '100 oak st omaha ne' })).total).toBe(2);
+    expect((await list({ q: '100 oak st, omaha, ne 68102' })).total).toBe(2);
     expect((await list({ q: 'nobody' })).total).toBe(0);
     expect((await list({ signedOn: '2026-10-12' })).proposals.map((p) => p.id)).toEqual([p2.id]);
     expect((await list({ signedOn: '2026-10-13' })).total).toBe(0);

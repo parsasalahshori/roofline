@@ -24,24 +24,50 @@ final class HomeownerStoreTests: XCTestCase {
         XCTAssertEqual(h.store.services, [.windows])
     }
 
-    func testAnApartmentGoesToTheCallBackBranchAndOnePhoneNumberIsEnough() async throws {
+    func testCallbackFromOlderServerStillFlowsThroughMeasureCustomizeAndCallRequest() async throws {
         let h = StoreHarness()
         await h.store.loadCompany()
         h.store.selectedServices = [.windows]
         h.store.addressText = "2210 Leavenworth St Apt 5, Little Rock, AR"
         h.store.startMeasuring()
         await h.store.confirmAddress()
-        XCTAssertEqual(h.store.requestStatus, .callback)
-        XCTAssertEqual(h.store.path.last, .step(.callback))
-        h.store.continueFromCallback(phone: "(501) 555-0142")
+
+        // Never detours to CallbackScreen even when the server returns status: .callback
+        XCTAssertEqual(h.store.requestStatus, .ready)
+        XCTAssertTrue(h.store.serverCallbackOnly)
+        XCTAssertEqual(h.store.path.last, .step(.results))
+
+        // Proceeds through Results -> Coaching -> Rooms -> RoomPlan scan save -> List
+        h.store.continueFromResults()
+        XCTAssertEqual(h.store.path.last, .step(.coaching))
+        h.store.push(.rooms)
+        let scanned = ScannedWindow(name: "Front Window", widthM: 0.9, heightM: 1.2, confidence: .high, jpeg: nil, imageWidthPx: 0, imageHeightPx: 0, corners: nil)
+        await h.store.saveScanned([scanned], room: "Living room")
+        XCTAssertEqual(h.store.path.last, .step(.list))
+        XCTAssertEqual(h.store.windowRows.count, 1)
+        let firstRow = try XCTUnwrap(h.store.windowRows.first)
+        XCTAssertEqual(firstRow.send, .sent)
+        XCTAssertTrue(h.store.failedItems.isEmpty)
+        XCTAssertEqual(h.store.unsentCount, 0)
+
+        // Customize/design the window -> Ready -> Request a call from WinChoice
+        let winId = firstRow.id
+        h.store.startCustomizing()
+        h.store.keepLook(WindowVisualLook(type: .casement, grid: .none, glass: .clear, cleanGlass: false), colorKey: "white", for: winId)
+        await h.store.finishCustomizing()
+        XCTAssertEqual(h.store.path.last, .step(.ready))
+        h.store.requestCallFromEstimate()
         XCTAssertEqual(h.store.path.last, .step(.contact))
-        XCTAssertEqual(h.store.contactDraft.phone, "(501) 555-0142", "the number typed on the call-back screen is not asked for again")
+
         h.store.contactDraft = HomeownerContact(firstName: "Tia", lastName: "Bell", phone: "(501) 555-0142", email: "tia@example.com", zip: "72205", contactConsent: true)
         await h.store.prepareContact()
         await h.store.submitContact()
         XCTAssertEqual(h.store.root, .callbackSent)
+        XCTAssertEqual(h.store.requestStatus, .ready)
         let calls = await h.fake.calls()
-        XCTAssertTrue(calls.contains("POST contact") && calls.contains("POST book"), "the details, then the ask to call: \(calls)")
+        XCTAssertTrue(calls.contains("POST contact") && calls.contains("POST book"), "contact and call request still succeed without 409 callback_only blocking: \(calls)")
+        XCTAssertFalse(calls.contains("POST uploads"), "callback-only server must not receive doomed upload retries: \(calls)")
+        XCTAssertFalse(calls.contains { $0.hasPrefix("POST windows") }, "callback-only server must not receive doomed window retries: \(calls)")
         XCTAssertEqual(h.store.view?.booking?.callMe, true)
     }
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { layersRequest } from '../src/estimator/roof-3d.ts';
 import { FakeSolarLayers } from '../src/providers/fakes/solar-layers.ts';
-import { GoogleSolarLayers, layersFrom, readGeoTiff } from '../src/providers/google-solar-layers.ts';
+import { GoogleSolarLayers, layersFrom, readGeoTiff, readRgbGeoTiff } from '../src/providers/google-solar-layers.ts';
 import { createSolarLayersApi, SolarLayersUnavailableError, UnconfiguredSolarLayers } from '../src/providers/solar-layers.ts';
 
 const KEY = 'test-solar-key-123';
@@ -119,6 +119,13 @@ describe('Google Solar Data Layers', () => {
     // The photo, 3 bytes a pixel on its grid.
     expect(layers!.photo).toMatchObject({ width: W, height: H, originX: ORIGIN[0], originY: ORIGIN[1] });
     expect(Array.from(layers!.photo!.rgb.slice(0, 6))).toEqual([200, 100, 50, 200, 101, 50]);
+    // Sequential decoding still yields a valid 3-channel Uint8Array through readRgbGeoTiff directly.
+    const rgb = await readRgbGeoTiff(rgbTiff());
+    expect(rgb.rgb).toBeInstanceOf(Uint8Array);
+    expect(rgb.rgb).toHaveLength(W * H * 3);
+    expect(Array.from(rgb.rgb.slice(0, 6))).toEqual([200, 100, 50, 200, 101, 50]);
+    // Files are requested strictly sequentially (dsm -> mask -> rgb) to minimize peak memory.
+    expect(files.map((u) => u.searchParams.get('id'))).toEqual(['dsm123', 'mask123', 'rgb123']);
   });
 
   test('a photo that does not come costs nothing else: the layers come without it', async () => {

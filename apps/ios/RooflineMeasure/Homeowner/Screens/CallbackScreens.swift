@@ -196,7 +196,7 @@ struct CallThanksScreen: View {
         return p.isEmpty ? nil : p
     }
 
-    private var thanks: String { firstName.map { "Thanks, \($0)." } ?? "Thanks." }
+    private var thanks: String { firstName.map { "Thanks, \($0)" } ?? "Thank you" }
 
     private var estimateLine: String? {
         let count = store.windowRows.count

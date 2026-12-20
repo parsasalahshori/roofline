@@ -45,7 +45,7 @@ extension HomeownerStore {
         guard moved > 0 || pendingDisk.load(requestId: s.requestId) != nil else { return }
         for item in await outbox.items where item.measurementId == s.requestId { _ = addRoom(item.window.room ?? "") }
         outboxItems = await outbox.items
-        Task { await outbox.syncAll() }
+        if !serverCallbackOnly { Task { await outbox.syncAll() } }
     }
 
     // MARK: Address (02)
@@ -75,7 +75,7 @@ extension HomeownerStore {
         }
         // The same address and services again (back, then forward): carry on with the request in hand
         if sessionMatches(text) {
-            push(requestStatus == .callback ? .callback : .results)
+            push(.results)
             return
         }
         // A new address after windows were measured: ask first, they belong to the old address
@@ -107,19 +107,18 @@ extension HomeownerStore {
             view = nil
             home = created.home
             estimate = created.estimate
-            callbackReason = created.callbackReason
-            requestStatus = created.status
+            serverCallbackOnly = (created.status == .callback)
+            callbackReason = nil
+            requestStatus = .ready
             progress = HomeownerProgress()
+            progress.serverCallbackOnly = serverCallbackOnly
             await adoptKeptWindows(into: saved)
             status = nil
             slots = nil
             // The name and phone stay filled in: it is the same person, only the house changed
             progress.perimeterFt = created.home.outline.flatMap { HomeFootprint.perimeterFeet($0) }
-            if created.status == .callback {
-                push(.callback)
-            } else {
-                push(.results)
-            }
+            // Address input in WinChoice is for marketing/lead context: always continue to measuring, design, and requesting a call.
+            push(.results)
             saveProgress()
         } catch let e as HomeownerAPIError {
             addressError = e.message
@@ -170,21 +169,25 @@ extension HomeownerStore {
         sendingContact = true
         contactError = nil
         defer { sendingContact = false }
-        // The windows go first: a request is never filed without a window that has not reached the server (nothing to send, nothing asked)
-        if await unsentWindowsMessage(requestId: s.requestId) != nil || !progress.pendingStyles.isEmpty {
-            await syncWindows()
-            guard session != nil else { return }   // the server no longer knew the request: refresh() has said so and kept the windows
-            if let blocked = await unsentWindowsMessage(requestId: s.requestId) {
-                Haptics.warning()
-                contactError = blocked
-                return
+        // The windows go first when the server accepts them; older callback-only servers still accept the contact + call request.
+        if !serverCallbackOnly {
+            if await unsentWindowsMessage(requestId: s.requestId) != nil || !progress.pendingStyles.isEmpty {
+                await syncWindows()
+                guard session != nil else { return }   // the server no longer knew the request: refresh() has said so and kept the windows
+                if let blocked = await unsentWindowsMessage(requestId: s.requestId) {
+                    Haptics.warning()
+                    contactError = blocked
+                    return
+                }
             }
         }
         do {
             // What the homeowner customized reaches the CRM with the lead: the looks go first (the lead's summary lists them)
-            guard await sendLooks() else {
-                contactError = LiveHomeownerAPI.offlineMessage
-                return
+            if !serverCallbackOnly {
+                guard await sendLooks() else {
+                    contactError = LiveHomeownerAPI.offlineMessage
+                    return
+                }
             }
             var v = try await api.fileContact(s, contact: ContactValidation.prepared(draft))
             accept(v)

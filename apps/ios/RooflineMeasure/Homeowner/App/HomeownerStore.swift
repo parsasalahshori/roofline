@@ -115,6 +115,8 @@ final class HomeownerStore {
     var estimate: HomeownerEstimate?
     var callbackReason: String?
     var requestStatus: HomeownerRequestStatus = .ready
+    /// True when an older server answered `status: .callback` (so uploads/windows/looks stay on-phone and contact + call request still go through).
+    var serverCallbackOnly = false
     var progress = HomeownerProgress()
     var outboxItems: [OutboxItem] = []
     var scanItems: [ScanItem] = []
@@ -235,7 +237,7 @@ final class HomeownerStore {
     var services: Set<HomeownerService> { [.windows] }
 
     var windowRows: [WindowRow] {
-        WindowRows.merge(server: view?.windows ?? [], outbox: outboxItems.filter { $0.measurementId == requestId }).map { row in
+        WindowRows.merge(server: view?.windows ?? [], outbox: outboxItems.filter { $0.measurementId == requestId }, localOnly: serverCallbackOnly).map { row in
             var r = row
             // A style chosen while the window's send was uncertain shows at once
             if let key = progress.pendingStyles[row.id] { r.style = key }
@@ -248,13 +250,13 @@ final class HomeownerStore {
 
     var windowCount: Int { windowRows.count }
     var unstyledCount: Int { windowRows.filter { $0.style == nil }.count }
-    var unsentCount: Int { outboxItems.filter { $0.measurementId == requestId && $0.state != .done }.count }
+    var unsentCount: Int { serverCallbackOnly ? 0 : outboxItems.filter { $0.measurementId == requestId && $0.state != .done }.count }
     /// Windows actually on their way: not done, not refused, and not held back for a style the homeowner has yet to pick (those
     /// wait on the person, not on the network).
-    var sendingCount: Int { outboxItems.filter { $0.measurementId == requestId && $0.state != .done && $0.state != .failed && !$0.isHeld }.count }
+    var sendingCount: Int { serverCallbackOnly ? 0 : outboxItems.filter { $0.measurementId == requestId && $0.state != .done && $0.state != .failed && !$0.isHeld }.count }
     /// Windows kept on the phone until a style is picked (they wait on the person, not the network).
-    var heldCount: Int { outboxItems.filter { $0.measurementId == requestId && $0.state != .done && $0.isHeld }.count }
-    var failedItems: [OutboxItem] { outboxItems.filter { $0.measurementId == requestId && $0.state == .failed } }
+    var heldCount: Int { serverCallbackOnly ? 0 : outboxItems.filter { $0.measurementId == requestId && $0.state != .done && $0.isHeld }.count }
+    var failedItems: [OutboxItem] { serverCallbackOnly ? [] : outboxItems.filter { $0.measurementId == requestId && $0.state == .failed } }
     /// The server's own sentence when it told the phone to wait before sending again (429 with Retry-After), else nil.
     var heldBackNote: String? {
         outboxItems.first { $0.measurementId == requestId && $0.state == .waiting && ($0.retryNotBefore ?? .distantPast) > Date() }?.lastError
@@ -333,14 +335,19 @@ final class HomeownerStore {
 
     /// Opens the app: the saved request (if any), the company, where to resume.
     func bootstrap() async {
+        // Preload callback-only state before startOutbox so relaunching never attempts doomed 409 callback_only uploads.
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "winchoice.installed"),
+           let saved = vault.load(), !saved.isExpired(now: now()) {
+            serverCallbackOnly = progressStore.load(requestId: saved.requestId).serverCallbackOnly
+        }
         await startOutbox()
-        if UserDefaults.standard.bool(forKey: Self.deleteOnLaunchKey) {
-            UserDefaults.standard.set(false, forKey: Self.deleteOnLaunchKey)
+        if defaults.bool(forKey: Self.deleteOnLaunchKey) {
+            defaults.set(false, forKey: Self.deleteOnLaunchKey)
             await deleteAllData()
         }
         startMonitor()
         // A reinstalled app finds the old Keychain item (the Keychain outlives the app): it starts fresh
-        let defaults = UserDefaults.standard
         if !defaults.bool(forKey: "winchoice.installed") {
             vault.clear()
             defaults.set(true, forKey: "winchoice.installed")
@@ -353,6 +360,7 @@ final class HomeownerStore {
                 setSession(saved)
                 services(from: saved)
                 progress = progressStore.load(requestId: saved.requestId)
+                serverCallbackOnly = progress.serverCallbackOnly
                 if let last = progress.lastMethod.flatMap(MeasureMethod.init(rawValue:)), isAvailable(last) { method = last }
                 addressText = saved.address
                 await refresh()
@@ -410,23 +418,26 @@ final class HomeownerStore {
         offline = false
         if let h = v.request.home { home = h }
         if let e = v.request.estimate { estimate = e }
-        if let s = v.request.status { requestStatus = s }
-        if let r = v.request.callbackReason { callbackReason = r }
+        if v.request.status == .callback { serverCallbackOnly = true }
+        requestStatus = .ready
+        callbackReason = nil
         // The rooms the server has seen join the homeowner's list
         for room in v.rooms where !progress.rooms.contains(where: { $0.caseInsensitiveCompare(room) == .orderedSame }) { progress.rooms.append(room) }
         for w in v.windows where !w.room.isEmpty && !progress.rooms.contains(where: { $0.caseInsensitiveCompare(w.room) == .orderedSame }) { progress.rooms.append(w.room) }
         if let b = v.booking { progress.hasBooking = b.isVisit || b.callMe }
         progress.hasContact = v.request.contacted
         progress.windowCount = v.windows.count
-        progress.requestStatus = v.request.status ?? requestStatus
+        progress.requestStatus = .ready
+        progress.serverCallbackOnly = serverCallbackOnly
         if let st = v.status { status = st }
         saveProgress()
     }
 
     func saveProgress() {
         guard let id = requestId else { return }
-        progress.requestStatus = requestStatus
-        progress.callbackReason = callbackReason
+        progress.requestStatus = .ready
+        progress.callbackReason = nil
+        progress.serverCallbackOnly = serverCallbackOnly
         progress.estimateWindows = windowEstimate
         progress.floors = home?.floors
         progressStore.save(progress, requestId: id)
@@ -436,7 +447,7 @@ final class HomeownerStore {
 
     private func snapshot() -> ResumeSnapshot {
         ResumeSnapshot(
-            requestStatus: view?.request.status ?? progress.requestStatus,
+            requestStatus: .ready,
             windowCount: max(windowCount, offline ? progress.windowCount : 0),
             unstyledCount: unstyledCount,
             hasBooking: hasBooking,
@@ -532,6 +543,7 @@ final class HomeownerStore {
         estimate = nil
         callbackReason = nil
         requestStatus = .ready
+        serverCallbackOnly = false
         progress = HomeownerProgress()
         status = nil
         slots = nil
@@ -611,11 +623,11 @@ final class HomeownerStore {
         // A file that cannot be read is kept aside by load() (outbox.json.bad, scans.json.bad), never overwritten: the app starts empty
         try? await outbox.load()
         await outbox.setObserver { [weak self] items in Task { @MainActor in self?.outboxChanged(items) } }
-        await outbox.syncAll()
+        if !serverCallbackOnly { await outbox.syncAll() }
         try? await scanOutbox.load()
         await scanOutbox.setWindowGate { [weak self] id in await MainActor.run { self?.windowIsOnServer(id) ?? false } }
         await scanOutbox.setObserver { [weak self] items in Task { @MainActor in self?.scanItems = items } }
-        await scanOutbox.syncAll()
+        if !serverCallbackOnly { await scanOutbox.syncAll() }
         scheduleRetryIfNeeded()
     }
 
@@ -623,7 +635,7 @@ final class HomeownerStore {
         outboxItems = items
         scheduleRetryIfNeeded()
         // A window that has just reached the server lets its scan go
-        if !scanItems.isEmpty { Task { await scanOutbox.syncAll() } }
+        if !serverCallbackOnly && !scanItems.isEmpty { Task { await scanOutbox.syncAll() } }
     }
 
     /// The window is on the server (its scan names it), as far as this phone knows.
@@ -633,14 +645,15 @@ final class HomeownerStore {
 
     /// Sends what can be sent, then asks the server how that changed the quote.
     func syncWindows() async {
-        await outbox.syncAll()
+        if !serverCallbackOnly { await outbox.syncAll() }
         if unsentCount == 0 || session != nil { await refresh() }
-        if !progress.pendingStyles.isEmpty { await applyPendingStyles() }
+        if !serverCallbackOnly && !progress.pendingStyles.isEmpty { await applyPendingStyles() }
         scheduleRetryIfNeeded()
     }
 
     private func scheduleRetryIfNeeded() {
         retryTask?.cancel()
+        guard !serverCallbackOnly else { return }
         let waiting = outboxItems.filter { $0.measurementId == requestId && $0.state == .waiting && !$0.isHeld }
         guard !waiting.isEmpty else { return }
         // Every 15 seconds; when the server said to wait longer (Retry-After) for all of them, not before then
@@ -666,7 +679,7 @@ final class HomeownerStore {
     }
 
     func appBecameActive() {
-        guard session != nil else { return }
+        guard session != nil, !serverCallbackOnly else { return }
         Task { await self.syncWindows() }
     }
 

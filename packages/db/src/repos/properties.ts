@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { normalizeAddressKey } from '@roofline/shared';
 import { findPgError, isUniqueViolation } from '../errors.ts';
 import { jobs, properties } from '../schema/index.ts';
@@ -9,7 +9,7 @@ import { audit } from './audit.ts';
 import { getCustomer, type WriteOptions } from './customers.ts';
 import { clampPage } from './paging.ts';
 import { propertyScope } from './scope.ts';
-import { escapeLike } from './search.ts';
+import { addressSearchMatch } from './search.ts';
 
 export type PropertyRow = typeof properties.$inferSelect;
 
@@ -166,8 +166,7 @@ export async function listProperties(
 
   const q = options.q?.trim() ?? '';
   if (q !== '') {
-    const like = `%${escapeLike(q)}%`;
-    conditions.push(or(ilike(properties.addressLine, like), ilike(properties.city, like), ilike(properties.zip, like)));
+    conditions.push(addressSearchMatch(q));
   }
 
   const where = and(...conditions);

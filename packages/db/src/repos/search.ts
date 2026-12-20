@@ -33,6 +33,20 @@ export type SearchAddress = {
 };
 
 /**
+ * Matches a search string against a property's street, city, or ZIP, and for multi-word queries
+ * (such as "148 lovelace irvine ca" without commas) requires every token to appear in the full address.
+ */
+export function addressSearchMatch(q: string): SQL {
+  const like = `%${escapeLike(q)}%`;
+  const direct = or(ilike(properties.addressLine, like), ilike(properties.city, like), ilike(properties.zip, like))!;
+  const tokens = q.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (tokens.length <= 1) return direct;
+  const fullAddress = sql`concat_ws(' ', ${properties.addressLine}, ${properties.city}, ${properties.state}, ${properties.zip})`;
+  const allTokens = and(...tokens.map((token) => sql`${fullAddress} ilike ${`%${escapeLike(token)}%`}`))!;
+  return or(direct, allTokens)!;
+}
+
+/**
  * The customer match shared by `listCustomers` and `searchAll`: the name contains the text (any case), or, when the text has
  * three or more digits, one of the customer's numbers contains those digits.
  */
@@ -91,7 +105,7 @@ export async function searchAll(
         isNull(customers.archivedAt),
         propertyScope(ctx),
         customerScope(ctx),
-        or(ilike(properties.addressLine, like), ilike(properties.city, like), ilike(properties.zip, like)),
+        addressSearchMatch(q),
       ),
     )
     .orderBy(asc(sql`lower(${properties.addressLine})`), asc(properties.createdAt), asc(properties.id))

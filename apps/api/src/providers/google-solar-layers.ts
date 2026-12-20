@@ -81,13 +81,21 @@ export async function readRgbGeoTiff(bytes: ArrayBuffer): Promise<RoofPhoto> {
     const [originX, originY] = image.getOrigin();
     const [pixelX] = image.getResolution();
     if (image.getSamplesPerPixel() < 3) throw new Error('not RGB');
-    if (!(image.getWidth() > 0 && image.getHeight() > 0 && image.getWidth() * image.getHeight() <= MAX_RASTER_PIXELS)) throw new Error('size');
+    const width = image.getWidth();
+    const height = image.getHeight();
+    if (!(width > 0 && height > 0 && width * height <= MAX_RASTER_PIXELS)) throw new Error('size');
     const data = (await image.readRasters({ samples: [0, 1, 2], interleave: true })) as unknown as ArrayLike<number>;
-    if (data.length < image.getWidth() * image.getHeight() * 3) throw new Error('short');
-    const rgb = new Uint8Array(image.getWidth() * image.getHeight() * 3);
-    for (let i = 0; i < rgb.length; i++) rgb[i] = Math.max(0, Math.min(255, Math.round(Number(data[i]))));
+    const expected = width * height * 3;
+    if (data.length < expected) throw new Error('short');
+    let rgb: Uint8Array;
+    if (data instanceof Uint8Array) {
+      rgb = data.length === expected ? data : data.slice(0, expected);
+    } else {
+      rgb = new Uint8Array(expected);
+      for (let i = 0; i < expected; i++) rgb[i] = Math.max(0, Math.min(255, Math.round(Number(data[i]))));
+    }
     if (!(Number.isFinite(originX) && Number.isFinite(originY) && pixelX! > 0)) throw new Error('no grid');
-    return { width: image.getWidth(), height: image.getHeight(), pixelSizeM: pixelX!, originX: originX!, originY: originY!, rgb };
+    return { width, height, pixelSizeM: pixelX!, originX: originX!, originY: originY!, rgb };
   } catch {
     throw unavailable('decode');
   }
@@ -232,15 +240,21 @@ export class GoogleSolarLayers implements SolarLayersApi {
     const maskUrl = typeof root.maskUrl === 'string' ? root.maskUrl : null;
     if (dsmUrl === null || maskUrl === null) return null;
     const rgbUrl = typeof root.rgbUrl === 'string' ? root.rgbUrl : null;
-    // The photo is a bonus (the roof view's true-ortho photo, and where the trees are): its failure costs nothing else.
-    const photo = rgbUrl === null ? Promise.resolve(null) : this.file(rgbUrl, timeoutMs * 2).then(readRgbGeoTiff).catch(() => null);
-    const [dsmBytes, maskBytes] = await Promise.all([this.file(dsmUrl, timeoutMs * 2), this.file(maskUrl, timeoutMs * 2)]);
-    const [dsm, mask] = await Promise.all([readGeoTiff(dsmBytes), readGeoTiff(maskBytes)]);
+    // Fetch and decode sequentially so raw GeoTIFF buffers are freed before downloading the next layer.
+    const dsm = await readGeoTiff(await this.file(dsmUrl, timeoutMs * 2));
+    const mask = await readGeoTiff(await this.file(maskUrl, timeoutMs * 2));
     const layers = layersFrom(dsm, mask, {
       imageryQuality: typeof root.imageryQuality === 'string' ? root.imageryQuality.slice(0, 20) : null,
       imageryDate: dateText(root.imageryDate),
     });
-    return { ...layers, photo: await photo };
+    // The photo is a bonus (the roof view's true-ortho photo, and where the trees are): its failure costs nothing else.
+    const photo =
+      rgbUrl === null
+        ? null
+        : await this.file(rgbUrl, timeoutMs * 2)
+            .then(readRgbGeoTiff)
+            .catch(() => null);
+    return { ...layers, photo };
   }
 }
 

@@ -1,4 +1,3 @@
-import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import type { LngLat, Roof3d } from '@roofline/shared';
 import { type RoofLayers, SolarLayersUnavailableError } from '../providers/solar-layers.ts';
@@ -7,9 +6,15 @@ import type { WorkerRequest, WorkerResponse } from './roof-3d-worker.ts';
 
 export type RoofWorkerResult = { roof: Roof3d } | { miss: RoofOnLayersMiss };
 
-const MAX_WORKERS = Math.min(4, Math.max(1, Math.floor((os.availableParallelism?.() ?? 2) / 2) || 1));
+export function configuredRoof3dWorkers(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.ROOF_3D_WORKERS?.trim();
+  if (raw !== undefined && /^\d+$/.test(raw)) return Math.min(4, Number(raw));
+  return 1;
+}
+
+const MAX_WORKERS = 1;
 const MAX_QUEUED = 32;
-const IDLE_TTL_MS = 5_000;
+const IDLE_TTL_MS = 2_000;
 
 type PendingTask = {
   req: WorkerRequest;
@@ -24,17 +29,26 @@ type PoolWorker = {
   idleTimer: ReturnType<typeof setTimeout> | null;
 };
 
-function workerExecArgv(): string[] {
-  const hasTsx = process.execArgv.some((arg) => arg.includes('tsx'));
+export function workerExecArgv(execArgv: readonly string[] = process.execArgv): string[] {
+  const hasTsx = execArgv.some((arg) => arg.includes('tsx'));
   if (hasTsx) {
     const out: string[] = [];
-    for (let i = 0; i < process.execArgv.length; i++) {
-      const arg = process.execArgv[i]!;
-      if (arg === '-e' || arg === '--eval' || arg === '-p' || arg === '--print') {
+    for (let i = 0; i < execArgv.length; i++) {
+      const arg = execArgv[i]!;
+      if (
+        arg === '-e' ||
+        arg === '--eval' ||
+        arg === '-p' ||
+        arg === '--print' ||
+        arg === '--max-old-space-size' ||
+        arg === '--max-semi-space-size'
+      ) {
         i++;
         continue;
       }
-      if (arg.startsWith('--eval=')) continue;
+      if (arg.startsWith('--eval=') || arg.startsWith('--max-old-space-size=') || arg.startsWith('--max-semi-space-size=')) {
+        continue;
+      }
       out.push(arg);
     }
     return out;
@@ -109,7 +123,11 @@ export class RoofWorkerPool {
   private spawnWorker(): PoolWorker {
     // web-worker (pulled transitively by geotiff) assumes non-main Worker threads carry workerData.mod; pass an
     // empty object so web-worker stays inert instead of crashing on destructuring undefined workerData.
-    const worker = new Worker(this.scriptUrl, { execArgv: workerExecArgv(), workerData: {} });
+    const worker = new Worker(this.scriptUrl, {
+      execArgv: workerExecArgv(),
+      workerData: {},
+      resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 },
+    });
     const pw: PoolWorker = { worker, busy: false, idleTimer: null };
     worker.on('error', () => {
       if (!pw.busy && this.workers.has(pw)) this.retire(pw);
@@ -244,7 +262,7 @@ export class RoofWorkerPool {
   }
 }
 
-const defaultPool = new RoofWorkerPool();
+const defaultPool = new RoofWorkerPool(undefined, Math.max(1, configuredRoof3dWorkers()));
 
 export function runRoofOnLayersInWorker(
   layers: RoofLayers,

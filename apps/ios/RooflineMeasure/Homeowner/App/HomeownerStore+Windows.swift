@@ -196,6 +196,7 @@ extension HomeownerStore {
             return
         }
         _ = addRoom(cleanRoom)
+        outboxItems = await outbox.items
         // The window's scan (if it has one) may go once the window does
         await scanStaging?.value
         try? await scanOutbox.arm(windowId: p.id)
@@ -212,7 +213,7 @@ extension HomeownerStore {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             if self?.justSavedId == savedId { self?.justSavedId = nil }
         }
-        Task { await outbox.syncAll() }
+        if !serverCallbackOnly { Task { await outbox.syncAll() } }
     }
 
     static func cleanLabel(_ typed: String, max: Int) -> String? {
@@ -237,9 +238,10 @@ extension HomeownerStore {
             }
         }
         _ = addRoom(cleanRoom)
+        outboxItems = await outbox.items
         Haptics.success()
         showList()
-        Task { await outbox.syncAll() }
+        if !serverCallbackOnly { Task { await outbox.syncAll() } }
     }
 
     // MARK: Removing and re-measuring
@@ -303,7 +305,7 @@ extension HomeownerStore {
             let changed = try? await outbox.updateWindow(id: windowId, release: true) { $0.style = key }
             if changed == true {
                 progress.pendingStyles[windowId] = nil
-                Task { await outbox.syncAll() }
+                if !serverCallbackOnly { Task { await outbox.syncAll() } }
                 return
             }
             // Its send is under way and the answer has not come: the choice is kept here and applied on a later sync
@@ -400,7 +402,7 @@ extension HomeownerStore {
     func prepareQuote() async {
         loadingQuote = true
         defer { loadingQuote = false }
-        await outbox.syncAll()
+        if !serverCallbackOnly { await outbox.syncAll() }
         await refresh()
         if quote?.tier(selectedTier) == nil, let first = quote?.tiers.first(where: { $0.key == "better" }) ?? quote?.tiers.first { selectedTier = first.key }
     }
@@ -424,7 +426,7 @@ extension HomeownerStore {
     // MARK: "I have more" (10)
 
     func setTotalWindows(_ n: Int?) async {
-        guard let s = session else { return }
+        guard let s = session, !serverCallbackOnly else { return }
         do {
             accept(try await api.setEstimatedTotal(s, total: n.map(WindowTotal.clamp)))
         } catch let e as HomeownerAPIError {

@@ -274,13 +274,13 @@ describe('loadFootprintTile', () => {
     expect(after!.started_at.toISOString()).toBe(later.toISOString());
   });
 
-  test('batches of 2,000', async () => {
+  test('batches of 500', async () => {
     const count = FOOTPRINT_BATCH_SIZE * 2 + 1;
-    expect(count).toBe(4001);
+    expect(count).toBe(1001);
     await loadFootprintTile(depsWith(squaresSource(count)), IOWA, FIRST_ATTEMPT);
     expect(await footprintTileStatus(system(), IOWA)).toBe('ready');
-    expect(await tileRow(IOWA)).toMatchObject({ buildings: 4001 });
-    expect(await countFor(IOWA)).toBe(4001);
+    expect(await tileRow(IOWA)).toMatchObject({ buildings: 1001 });
+    expect(await countFor(IOWA)).toBe(1001);
   });
 });
 

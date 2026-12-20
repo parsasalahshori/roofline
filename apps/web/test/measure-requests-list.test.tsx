@@ -166,7 +166,8 @@ describe('RequestsList', () => {
     await waitFor(() => expect(screen.queryByText('Carmen Castellano')).toBeNull());
     expect(screen.getByText('Mei Abernathy')).toBeInTheDocument();
     fireEvent.change(box, { target: { value: 'zzzz' } });
-    expect(await screen.findByText(measure.requestsNoMatches)).toBeInTheDocument();
+    expect(await screen.findByText(measure.measureNewHint)).toBeInTheDocument();
+    expect(screen.queryByText(measure.requestsNoMatches)).toBeNull();
   });
 
   it('offers to measure a typed address that matches no request, and opens the new measurement', async () => {
@@ -203,7 +204,8 @@ describe('RequestsList', () => {
     await screen.findByText('Mei Abernathy');
     const box = screen.getByRole('searchbox', { name: measure.requestsSearch });
     fireEvent.change(box, { target: { value: 'zzzz' } });
-    await screen.findByText(measure.requestsNoMatches);
+    await screen.findByText(measure.measureNewHint);
+    expect(screen.queryByText(measure.requestsNoMatches)).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(prefetches).toEqual([]);
     // A street without its town could be anywhere: not yet

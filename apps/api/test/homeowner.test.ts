@@ -375,6 +375,76 @@ describe('POST /requests', () => {
     expect((await start({ address: '901 Other Rd, Omaha, NE 68102' })).body).toMatchObject({ status: 'callback', callbackReason: 'busy' });
   });
 
+  test('windows-only requests always stay ready for marketing addresses and allow measuring, customizing, and calling', async () => {
+    const flat = await start({ address: FLAT, services: ['windows'] });
+    expect(flat.body.status).toBe('ready');
+    expect(flat.body.callbackReason).toBeUndefined();
+
+    const real = t.deps.geocoder.geocode.bind(t.deps.geocoder);
+    vi.spyOn(t.deps.geocoder, 'geocode').mockImplementationOnce(async (a, o) => ({ ...(await real(a, o))!, accuracyType: 'range_interpolation' }));
+    const interpolated = await start({ address: '18 Elm St, Omaha, NE 68102', services: ['windows'] });
+    expect(interpolated.body.status).toBe('ready');
+    expect(interpolated.body.callbackReason).toBeUndefined();
+
+    const BIG = '2587 Linwood Ave, Omaha, NE 68105';
+    await houseAt(BIG, 2);
+    const big = await start({ address: BIG, services: ['windows'] });
+    expect(big.body.status).toBe('ready');
+    expect(big.body.callbackReason).toBeUndefined();
+
+    const lost = await send('post', '/requests', { address: 'Nowhere At All, Zz 00000', services: ['windows'] });
+    expect(lost.status).toBe(201);
+    expect(lost.body.status).toBe('ready');
+    expect(lost.body.callbackReason).toBeUndefined();
+
+    await q(`update company_settings set quote_daily_cap = 1 where company_id = $1`, [t.seed.a.companyId]);
+    await start(); // uses the one priced estimate
+    const overCap = await start({ address: '901 Other Rd, Omaha, NE 68102', services: ['windows'] });
+    expect(overCap.body.status).toBe('ready');
+    expect(overCap.body.callbackReason).toBeUndefined();
+
+    // End-to-end on the apartment windows-only request: photo upload, RoomPlan window, look customization, contact, callMe
+    const up = await request(t.app)
+      .post(`${base()}/requests/${flat.id}/uploads`)
+      .set('X-Forwarded-For', nextIp())
+      .set('Authorization', `Bearer ${flat.token}`)
+      .set('Content-Type', 'image/jpeg')
+      .send(Buffer.from(greyJpeg(3024, 4032)));
+    expect(up.status, JSON.stringify(up.body)).toBe(201);
+    const win = await send(
+      'post',
+      `/requests/${flat.id}/windows`,
+      { id: 'w-apt-1', room: 'Living room', style: 'double-hung', scale: { kind: 'roomplan', widthM: 0.9, heightM: 1.2, confidence: 'high' } },
+      { token: flat.token },
+    );
+    expect(win.status, JSON.stringify(win.body)).toBe(201);
+    const look = await send(
+      'patch',
+      `/requests/${flat.id}/windows/w-apt-1/look`,
+      { kind: 'casement', grid: 'none', glass: 'clear', color: 'white' },
+      { token: flat.token },
+    );
+    expect(look.status, JSON.stringify(look.body)).toBe(200);
+    const filed = await send(
+      'post',
+      `/requests/${flat.id}/contact`,
+      {
+        firstName: 'Dana',
+        lastName: 'Whitfield',
+        phone: '(402) 555-0142',
+        email: 'dana.w@example.com',
+        zip: '68102',
+        contactConsent: true,
+        consentVersion: QUOTE_CONSENT_VERSION,
+      },
+      { token: flat.token },
+    );
+    expect(filed.status, JSON.stringify(filed.body)).toBe(201);
+    const booked = await send('post', `/requests/${flat.id}/book`, { callMe: true }, { token: flat.token });
+    expect(booked.status, JSON.stringify(booked.body)).toBe(200);
+    expect(booked.body.booking?.callMe).toBe(true);
+  });
+
   test('an address that cannot be found is a 422 on address; a repeat of a measured address is answered from storage', async () => {
     const lost = await send('post', '/requests', { address: 'Nowhere At All, Zz 00000', services: ['windows'] });
     expect([422, 201]).toContain(lost.status);
@@ -1234,7 +1304,7 @@ describe('contact: the lead and the consent', () => {
   });
 
   test('a call-back request files too (an apartment): the unit is kept on the address', async () => {
-    const s = await start({ address: FLAT, services: ['windows'] });
+    const s = await start({ address: FLAT, services: ['windows', 'roof'] });
     expect(s.body.status).toBe('callback');
     const res = await contact(s, { zip: '68102' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -1802,7 +1872,7 @@ describe('POST /requests/:id/detect-windows (the AI window finder)', () => {
     expect(none.body.code).toBe('unauthorized');
     const wrong = await post({ ...s, token: 'B'.repeat(43) });
     expect(wrong.status).toBe(401);
-    const flat = await start({ address: FLAT, services: ['windows'] });
+    const flat = await start({ address: FLAT, services: ['windows', 'roof'] });
     const res = await post(flat);
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('callback_only');

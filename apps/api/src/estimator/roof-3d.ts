@@ -41,7 +41,7 @@ import { lidarForRoof, lidarNowReady, lidarUsedButOff, lidarWasPending, startLid
 import { encodeRgbPng } from './png.ts';
 import { countRoof3d } from './roof-3d-events.ts';
 import { tierReasons, withGoogleCheck } from './roof-3d-compare.ts';
-import { runRoofOnLayersInWorker } from './roof-3d-worker-pool.ts';
+import { configuredRoof3dWorkers, runRoofOnLayersInWorker } from './roof-3d-worker-pool.ts';
 import { SOLAR_BUILDING_SNAP_M } from './solar.ts';
 
 /*
@@ -53,9 +53,9 @@ import { SOLAR_BUILDING_SNAP_M } from './solar.ts';
  */
 
 const ROOF_TTL_MS = 30 * 60 * 1000;
-const ROOF_MAX = 500;
-const LAYERS_TTL_MS = 15 * 60 * 1000;
-const LAYERS_MAX = 8;
+const ROOF_MAX = 100;
+const LAYERS_TTL_MS = 5 * 60 * 1000;
+const LAYERS_MAX = 2;
 /** Room round the building asked for, metres: the roof must not run off the layers' edge. */
 const MARGIN_M = 6;
 const MIN_RADIUS_M = 15;
@@ -161,10 +161,21 @@ function buyLayers(deps: AppDeps, center: LngLat, radiusM: number): Promise<Roof
     layersCache.set(deps, list);
   }
   const entry: LayersEntry = { at: Date.now(), value: Promise.resolve(null), settled: null };
-  entry.value = deps.solarLayers.roofLayers(center, radiusM).then((layers) => {
-    entry.settled = layers;
-    return layers;
-  });
+  const evict = () => {
+    const idx = list.indexOf(entry);
+    if (idx !== -1) list.splice(idx, 1);
+  };
+  entry.value = deps.solarLayers.roofLayers(center, radiusM).then(
+    (layers) => {
+      if (layers === null) evict();
+      else entry.settled = layers;
+      return layers;
+    },
+    (err: unknown) => {
+      evict();
+      throw err;
+    },
+  );
   list.push(entry);
   while (list.length > LAYERS_MAX) list.shift();
   return entry.value;
@@ -399,7 +410,7 @@ async function roofOnLayersAsync(
   o: RoofOnLayersOptions = {},
   timeoutMs: number = LAYERS_BUDGET_MS,
 ): Promise<{ roof: Roof3d } | { miss: RoofOnLayersMiss }> {
-  if (o.debug !== undefined || o.lineFeatures !== undefined || o.trace !== undefined) {
+  if (configuredRoof3dWorkers() === 0 || o.debug !== undefined || o.lineFeatures !== undefined || o.trace !== undefined) {
     return roofOnLayersResult(layers, point, o);
   }
   return runRoofOnLayersInWorker(layers, point, o, timeoutMs);

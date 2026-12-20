@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import {
   monthlyPaymentCents,
   priceTier,
@@ -36,6 +36,7 @@ import {
 import type { TenantContext, Tx } from '../tenant.ts';
 import { clampPage } from './paging.ts';
 import { jobScope } from './scope.ts';
+import { addressSearchMatch, escapeLike } from './search.ts';
 
 /**
  * The money terms frozen with an option's price (Ruling ER): the financing its monthly amount was worked out
@@ -241,8 +242,6 @@ export async function getProposal(tx: Tx, ctx: TenantContext, id: string): Promi
   return view ?? null;
 }
 
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
-
 export async function listProposals(tx: Tx, ctx: TenantContext, q: { status?: ProposalStatus; q?: string; offset?: number; signedOn?: string; jobId?: string }): Promise<{ proposals: ProposalView[]; total: number }> {
   const conds: (SQL | undefined)[] = [eq(proposals.companyId, ctx.companyId), visibleJob(ctx)];
   if (q.status) conds.push(eq(proposals.status, q.status));
@@ -250,7 +249,7 @@ export async function listProposals(tx: Tx, ctx: TenantContext, q: { status?: Pr
   const text = q.q?.trim();
   if (text) {
     const like = `%${escapeLike(text)}%`;
-    conds.push(sql`(${proposals.number} ilike ${like} or ${customers.displayName} ilike ${like} or ${properties.addressLine} ilike ${like})`);
+    conds.push(or(ilike(proposals.number, like), ilike(customers.displayName, like), addressSearchMatch(text)));
   }
   if (q.signedOn) {
     conds.push(

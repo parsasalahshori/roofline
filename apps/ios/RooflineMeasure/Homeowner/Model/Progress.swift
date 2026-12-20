@@ -39,10 +39,13 @@ struct HomeownerProgress: Codable, Equatable {
     /// (it goes before the contact form, and again whenever the phone is online with something unsent).
     var looksSent: [String: HomeownerWindowLookBody] = [:]
 
+    /// The server returned `status: .callback` (older backend): keep the homeowner moving locally and file their call request directly.
+    var serverCallbackOnly = false
+
     init() {}
 
     private enum Keys: String, CodingKey {
-        case step, rooms, tierKey, tierTotal, tierWindowCount, colors, bestTime, requestStatus, hasContact, hasBooking, windowCount, callbackReason, estimateWindows, floors, perimeterFt, lastMethod, pendingStyles, windowFrames, visuals, looksSent
+        case step, rooms, tierKey, tierTotal, tierWindowCount, colors, bestTime, requestStatus, hasContact, hasBooking, windowCount, callbackReason, estimateWindows, floors, perimeterFt, lastMethod, pendingStyles, windowFrames, visuals, looksSent, serverCallbackOnly
     }
 
     // Lenient: a progress record written by an older build still reads
@@ -68,6 +71,7 @@ struct HomeownerProgress: Codable, Equatable {
         windowFrames = (try? c.decodeIfPresent([String: WindowFrameSize].self, forKey: .windowFrames)) ?? [:]
         visuals = (try? c.decodeIfPresent([String: WindowVisualLook].self, forKey: .visuals)) ?? [:]
         looksSent = (try? c.decodeIfPresent([String: HomeownerWindowLookBody].self, forKey: .looksSent)) ?? [:]
+        serverCallbackOnly = (try? c.decodeIfPresent(Bool.self, forKey: .serverCallbackOnly)) ?? false
     }
 }
 

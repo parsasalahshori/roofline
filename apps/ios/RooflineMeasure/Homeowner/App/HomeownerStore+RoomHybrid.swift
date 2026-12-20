@@ -32,10 +32,11 @@ extension HomeownerStore {
         }
         saveProgress()
         _ = addRoom(cleanRoom)
+        outboxItems = await outbox.items
         guard saved > 0 else { return }
         Haptics.success()
         showList()
         notice = Notice(text: "Added \(saved) window\(saved == 1 ? "" : "s") to \(cleanRoom)", kind: .info)
-        Task { await outbox.syncAll() }
+        if !serverCallbackOnly { Task { await outbox.syncAll() } }
     }
 }

@@ -17,11 +17,13 @@ case "${ROOFLINE_VARIANT:-demo}" in
     ;;
 esac
 
+export ROOF_3D_WORKERS="${ROOF_3D_WORKERS:-0}"
+
 (
   while true; do
-    node --max-old-space-size=160 --import tsx apps/worker/src/index.ts
+    node --max-old-space-size=110 --import tsx apps/worker/src/index.ts
     echo "[start] worker exited with $?; starting it again in 30 s"
     sleep 30
   done
 ) &
-exec node --import tsx apps/api/src/server.ts
+exec node --max-old-space-size=220 --import tsx apps/api/src/server.ts

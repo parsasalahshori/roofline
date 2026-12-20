@@ -8,7 +8,7 @@ import type { AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import { LIVE_TEST_TIMEOUT_MS, LIVE_TESTS, timedFetch } from '../../src/connections/live-tests.ts';
 import { footprintWaitBudget, MAX_REQUEST_FOOTPRINT_WAIT_MS } from '../../src/estimator/footprint-tiles.ts';
-import { RoofWorkerPool } from '../../src/estimator/roof-3d-worker-pool.ts';
+import { configuredRoof3dWorkers, RoofWorkerPool, workerExecArgv } from '../../src/estimator/roof-3d-worker-pool.ts';
 import { isAllowedFootprintUrl, MicrosoftFootprints, parseDatasetLinks } from '../../src/providers/ms-footprints.ts';
 import { SolarLayersUnavailableError } from '../../src/providers/solar-layers.ts';
 import { resolveHostSlug } from '../../src/public/host-slug.ts';
@@ -205,6 +205,18 @@ describe('AG-4 / SEC-08: RoofWorkerPool timeout & footprintWaitBudget clamp', ()
     expect(footprintWaitBudget({ FOOTPRINT_WAIT_MS: 120_000 })).toBe(MAX_REQUEST_FOOTPRINT_WAIT_MS);
     expect(footprintWaitBudget({ FOOTPRINT_WAIT_MS: 10_000 })).toBe(10_000);
     expect(footprintWaitBudget({ FOOTPRINT_WAIT_MS: -5 })).toBe(0);
+  });
+
+  it('bounds configuredRoof3dWorkers and strips parent heap flags from workerExecArgv', () => {
+    expect(configuredRoof3dWorkers({})).toBe(1);
+    expect(configuredRoof3dWorkers({ ROOF_3D_WORKERS: '0' })).toBe(0);
+    expect(configuredRoof3dWorkers({ ROOF_3D_WORKERS: '2' })).toBe(2);
+    expect(configuredRoof3dWorkers({ ROOF_3D_WORKERS: '99' })).toBe(4);
+    expect(configuredRoof3dWorkers({ ROOF_3D_WORKERS: 'abc' })).toBe(1);
+
+    expect(
+      workerExecArgv(['--max-old-space-size=220', '--max-old-space-size', '220', '--max-semi-space-size=16', '-e', 'console.log(1)', '--import', 'tsx']),
+    ).toEqual(['--import', 'tsx']);
   });
 
   it('terminates a hung worker cleanly when deadline expires and stays usable afterwards', async () => {

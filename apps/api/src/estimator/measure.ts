@@ -167,7 +167,7 @@ export async function saveHome(
   deps: AppDeps,
   ctx: TenantContext,
   address: { street: string; city: string; state: string; zip: string },
-  location: LngLat,
+  location: LngLat | null,
   timezone: string | null,
   now: Date,
 ): Promise<PropertyRow> {
@@ -180,7 +180,7 @@ export async function saveHome(
     city,
     state,
     zip,
-    location,
+    ...(location !== null ? { location } : {}),
     ...(timezone !== null ? { timezone } : {}),
   };
   try {

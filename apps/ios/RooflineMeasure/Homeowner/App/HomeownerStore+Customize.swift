@@ -73,7 +73,7 @@ extension HomeownerStore {
     /// changes or an earlier try failed). Returns false when the phone could not reach the server, so the caller can try again later.
     @discardableResult
     func sendLooks() async -> Bool {
-        guard let s = session else { return true }
+        guard !serverCallbackOnly, let s = session else { return true }
         var reached = true
         for window in view?.windows ?? [] {
             guard let body = lookBody(for: window.id), progress.looksSent[window.id] != body else { continue }

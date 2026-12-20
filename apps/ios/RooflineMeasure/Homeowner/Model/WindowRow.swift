@@ -97,7 +97,7 @@ struct WindowRow: Identifiable, Equatable {
 
 enum WindowRows {
     /// The server's windows first (in the order it keeps them), then the ones only on this phone, oldest first.
-    static func merge(server: [HomeownerWindow], outbox: [OutboxItem], previews: [String: WindowPreview] = [:]) -> [WindowRow] {
+    static func merge(server: [HomeownerWindow], outbox: [OutboxItem], previews: [String: WindowPreview] = [:], localOnly: Bool = false) -> [WindowRow] {
         var rows: [WindowRow] = []
         var seen = Set<String>()
         for w in server {
@@ -112,11 +112,15 @@ enum WindowRows {
         for item in outbox.sorted(by: { $0.createdAt < $1.createdAt }) where !seen.contains(item.id) {
             let preview = previews[item.id] ?? LocalWindowPreview.of(item.window, imageWidthPx: item.imageWidthPx, imageHeightPx: item.imageHeightPx)
             let send: WindowRow.Send
-            switch item.state {
-            case .failed: send = .failed(item.lastError ?? "The server could not take this window. Measure it again.")
-            case .sending: send = .sending
-            case .done: send = .sending   // sent, the server's list has not caught up yet
-            case .waiting: send = item.isHeld ? .needsStyle : (item.lastError != nil ? .waiting : .sending)
+            if localOnly {
+                send = .sent
+            } else {
+                switch item.state {
+                case .failed: send = .failed(item.lastError ?? "The server could not take this window. Measure it again.")
+                case .sending: send = .sending
+                case .done: send = .sending   // sent, the server's list has not caught up yet
+                case .waiting: send = item.isHeld ? .needsStyle : (item.lastError != nil ? .waiting : .sending)
+                }
             }
             rows.append(WindowRow(
                 id: item.id, number: rows.count + 1, room: item.window.room ?? "", name: item.window.label, style: item.window.style,

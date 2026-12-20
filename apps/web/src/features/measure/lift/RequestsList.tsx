@@ -151,7 +151,7 @@ export function RequestsList({ selectedId, onPick }: { selectedId: string; onPic
               {measure.requestsEmptyAction}
             </Button>
           </div>
-        ) : (
+        ) : offerNew || create.isPending ? null : (
           <p className={styles.note}>{measure.requestsNoMatches}</p>
         )
       ) : (

@@ -2,6 +2,7 @@ import { getQuoteEstimate, type QuoteEstimateRow, type TenantContext, withTenant
 import type { HomeownerCallbackReason, InstantQuoteSettings, QuoteProduct } from '@roofline/shared';
 import type { AppDeps } from '../app.ts';
 import { AppError } from '../errors.ts';
+import { saveHome } from '../estimator/measure.ts';
 import { estimateForAddress, type StoredEstimateResult } from './estimate.ts';
 import type { QuoteCallbackReason } from './gates.ts';
 
@@ -55,12 +56,53 @@ function roofReason(services: readonly QuoteProduct[], stored: StoredEstimateRes
   return reason;
 }
 
+/** Parses a typed address into property fields for marketing/lead storage when geocoding is unavailable or skipped. */
+function parseTypedAddress(raw: string): { street: string; city: string; state: string; zip: string } {
+  const trimmed = raw.trim();
+  const parts = trimmed.split(',').map((p) => p.trim()).filter((p) => p.length > 0);
+  const street = (parts[0] ?? trimmed).slice(0, 200);
+  const city = (parts[1] ?? '').slice(0, 100);
+  const tail = parts.slice(2).join(' ').trim();
+  const stateZip = /^([A-Za-z]{2})(?:\s+(\d{5}))?/.exec(tail);
+  if (stateZip !== null) {
+    return { street, city, state: stateZip[1]!.toUpperCase(), zip: stateZip[2] ?? '' };
+  }
+  const zipOnly = /(\d{5})/.exec(tail);
+  return { street, city, state: '', zip: zipOnly?.[1] ?? '' };
+}
+
+/** Ensures a property row exists for a windows-only homeowner request so window uploads and measurements always have a host property. */
+async function ensureMarketingProperty(deps: AppDeps, ctx: TenantContext, rawAddress: string, now: Date): Promise<string> {
+  const property = await saveHome(deps, ctx, parseTypedAddress(rawAddress), null, null, now);
+  return property.id;
+}
+
 export async function estimateForHomeowner(
   deps: AppDeps,
   ctx: TenantContext,
   settings: InstantQuoteSettings,
   input: { address: string; services: readonly QuoteProduct[]; ipHash: string | null },
 ): Promise<HomeownerEstimateOutcome> {
+  const windowsOnly = input.services.includes('windows') && !input.services.includes('roof');
+  if (windowsOnly) {
+    let shown = null;
+    try {
+      shown = await estimateForAddress(deps, ctx, settings, { address: input.address, ipHash: input.ipHash });
+    } catch (err) {
+      if (err instanceof AppError && (err.status === 422 || err.status === 503)) {
+        shown = null;
+      } else {
+        throw err;
+      }
+    }
+    const row = shown === null ? null : await withTenant(deps.pools, ctx, (tx) => getQuoteEstimate(tx, ctx, shown.quoteId));
+    if (row !== null && row.status === 'ready' && shown !== null && shown.windows !== null) {
+      return { status: 'ready', callbackReason: null, estimate: row, propertyId: row.propertyId, address: row.address };
+    }
+    const propertyId = row?.propertyId ?? (await ensureMarketingProperty(deps, ctx, input.address, deps.clock.now()));
+    return { status: 'ready', callbackReason: null, estimate: null, propertyId, address: row?.address ?? input.address.trim() };
+  }
+
   let shown;
   try {
     shown = await estimateForAddress(deps, ctx, settings, { address: input.address, ipHash: input.ipHash });

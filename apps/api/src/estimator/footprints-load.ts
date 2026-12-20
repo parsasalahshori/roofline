@@ -13,7 +13,7 @@ import type { AppDeps } from '../app.ts';
 import { reportJobError } from '../jobs/scheduler/report.ts';
 import type { JobMeta } from '../jobs/queue.ts';
 
-export const FOOTPRINT_BATCH_SIZE = 2000;
+export const FOOTPRINT_BATCH_SIZE = 500;
 /** What the tile row says when a load fails: our own sentence, never the provider's text. */
 export const FOOTPRINT_LOAD_FAILED_PLAIN = "We couldn't load the building outlines for this area. We'll try again.";
 /** A load stops beating after this long, so one stuck for good goes stale and can be taken over. */
