@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds an iPhone app and uploads it to App Store Connect (TestFlight, internal testers). SCHEME picks the app:
+# Builds an iPhone app and uploads it to App Store Connect (TestFlight; builds can go to internal and external testers). SCHEME picks the app:
 # RooflineMeasure (the default, the rep app, bundle id com.premjeetech.roofline.measure) or WinChoice (the homeowner app,
 # com.premjeetech.winchoice.measure): `SCHEME=WinChoice apps/ios/scripts/testflight.sh`.
 #

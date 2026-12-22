@@ -14,7 +14,8 @@
 	<!-- The build number comes from scripts/testflight.sh (a timestamp); App Store Connect must not change it. -->
 	<key>manageAppVersionAndBuildNumber</key>
 	<false/>
+	<!-- false: the build can go to external testers (public link) after Apple's beta review; true limits it to the team. -->
 	<key>testFlightInternalTestingOnly</key>
-	<true/>
+	<false/>
 </dict>
 </plist>
